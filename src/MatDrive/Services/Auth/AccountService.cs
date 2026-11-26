@@ -29,6 +29,9 @@ public sealed class AccountService(AppDbContext db, PasswordService passwords)
 
     public async Task<bool> AnyUserAsync() => await db.Users.IgnoreQueryFilters().AnyAsync();
 
+    /// <summary>Whether a person has an account: any user but the administrator a headless install seeds (<see cref="Database.SeedAdminAsync(WebApplication)"/>).</summary>
+    public async Task<bool> AnyPersonAsync() => await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Email != Database.SeededAdminEmail);
+
     public Task<SystemSetting> SettingsAsync() => SettingsStore.LoadAsync(db);
 
     /// <summary>Creates an account. The very first account is an administrator.</summary>

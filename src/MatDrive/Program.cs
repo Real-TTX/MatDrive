@@ -168,6 +168,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 var app = builder.Build();
 
 await Database.MigrateWithRetryAsync(app);
+await Database.SeedAdminAsync(app);
 await Database.MoveOldOfficeSettingsAsync(app);
 
 app.UseForwardedHeaders();

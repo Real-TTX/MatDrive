@@ -158,6 +158,8 @@ Locks are kept in memory: one instance of MatDrive, and a restart forgets them.
 
 ## Mat platform
 
+`MATDRIVE_ADMIN_PASSWORD`: a headless install. While there is no user, the administrator `admin@matdrive.local` is created with this password at the start (at least 10 characters), so the registration is closed from the start. Mattiverse sets a generated value. Empty = as before: the first account that registers is the administrator.
+
 `/api` (description), `/api/health`, `/api/state`, `/api/configure`, `/api/actions`, `/api/connections` after the platform contract 2 of MatDesign
 (MatPlatform 2.2; `MAT_API_KEY` or a token of MatIdentity). MatDrive consumes `office.edit` (MatOffice, see above), `identity.oidc` (sign-in through MatIdentity:
 `MATIDENTITY_AUTHORITY`, `MATIDENTITY_CLIENT_ID`, `MATIDENTITY_CLIENT_SECRET`, `MATIDENTITY_INTERNAL_URL`) and `mail.smtp` (MatSMTP: `MATSMTP_HOST` …);

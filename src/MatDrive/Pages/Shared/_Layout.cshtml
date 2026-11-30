@@ -159,9 +159,13 @@
         }
     </div>
 
+    @* The menus of MatDrive in the bar of a shell that shows it in a window (MatOS: its status bar, like the menu bar of a Mac; Services/AppMenus). matui.js gives them to the
+       shell, the commands click the entries of "New" below (data-app-command); MatPlatform's MatAppMenuTagHelper names the shells (data-app-shell from MAT_FRAME_ANCESTORS). *@
+    <template data-app-menu>@Html.Raw(AppMenus.ToJson(AppMenus.For(menu, Me.IsAdmin)))</template>
+
     @* "New": a folder, files, a folder from the device, and the documents of MatOffice when it is connected (drive.js; on a page that is no folder it opens My Drive first) *@
     <div class="mat-menu" id="new-menu" role="menu" aria-label="@L["Drive.New"]" hidden>
-        <button type="button" class="mat-menu__item" role="menuitem" data-new="folder">@Ui.Icon("folder-plus")<span>@L["Drive.NewFolder"]</span></button>
+        <button type="button" class="mat-menu__item" role="menuitem" data-new="folder" data-app-command="new-folder">@Ui.Icon("folder-plus")<span>@L["Drive.NewFolder"]</span></button>
         <div class="mat-menu__sep" role="separator"></div>
         <button type="button" class="mat-menu__item" role="menuitem" data-new="files">@Ui.Icon("upload")<span>@L["Drive.UploadFiles"]</span></button>
         <button type="button" class="mat-menu__item" role="menuitem" data-new="dir">@Ui.Icon("folder-upload")<span>@L["Drive.UploadFolder"]</span></button>
@@ -170,7 +174,7 @@
             <div class="mat-menu__sep" role="separator"></div>
             @foreach (var k in menu.OfficeKinds)
             {
-                <button type="button" class="mat-menu__item md-office-kind" role="menuitem" data-new="office:@k.Kind"><svg class="mat-icon" data-colour="@k.Colour" aria-hidden="true" focusable="false"><use href="#mat-i-kind-@k.Kind"></use></svg><span>@k.Name</span></button>
+                <button type="button" class="mat-menu__item md-office-kind" role="menuitem" data-new="office:@k.Kind" data-app-command="@AppMenus.OfficeCommand(k.Kind)"><svg class="mat-icon" data-colour="@k.Colour" aria-hidden="true" focusable="false"><use href="#mat-i-kind-@k.Kind"></use></svg><span>@k.Name</span></button>
             }
         }
     </div>

@@ -3,7 +3,7 @@
    - Pages of the drive come from the network; a copy of the last folders opened is kept, so without a network the last state of a folder is still shown
      (read-only in effect: every change needs the network). Other pages without a network: the offline page (offline.html) with a button to try again.
    - File content, uploads, the APIs, WebDAV and every change (PUT, POST, DELETE) are never touched. */
-const VERSION = 'matdrive-v2';
+const VERSION = 'matdrive-v3';
 const PAGES = 'md-pages';
 const SHELL = [
   '/offline.html', '/js/offline.js', '/matui/matui.css', '/matui/matui.js', '/css/app.css', '/favicon.svg', '/img/icon-192.png', '/img/icon-512.png',

@@ -17,7 +17,7 @@ admin widgets to a shell. It names one **quota** per person, `storage` (the spac
 `GET /api/quotas/{subject}` answers what is used. No code knows another app beyond the capability, and MatDrive works without any of the variables.
 
 Stack: ASP.NET Core on **.NET 10**, C#, **Razor Pages**, EF Core + **PostgreSQL** (metadata), the bytes of the files in the data volume (`/data/files`, `BlobStore`),
-the **MatUi** toolkit of the sister project MatDesign (`wwwroot/matui`, 0.12.0 with the menus of a page in a shell (MatDesign PR #7, `feature/app-menu`; take the next release when it is out), copied: never edit by hand), plain JavaScript ES modules without a build
+the **MatUi** toolkit of the sister project MatDesign (`wwwroot/matui`, 0.13.0, copied: never edit by hand), plain JavaScript ES modules without a build
 step. Storage providers: SMBLibrary, SSH.NET, FluentFTP (like MatFile). Docker-first. Web port **4810** (pgAdmin 4811, local Postgres 4812). UI languages:
 English and German (catalog in `Resources/Texts/*.json`). Accent: violet `#8e24aa` (white text 7:1).
 
@@ -127,7 +127,7 @@ dot/cross in the menu, the list, the platform health `locations` and the action 
 
 **UI (MatDesign rules)**: CRUD = list page (toolbar above, table/gallery, pager under it, actions left below) + separate edit page (Save, Back, space, Delete);
 an item and a shared drive have **tabs**. The explorer is the special UI of the app (like a file manager), built on the toolkit. Icons via `Ui.Icon` (toolkit sprite + `wwwroot/img/app-icons.svg`).
-Every `td` has `data-label`. The version at the foot of the menu links to `/About`.
+Every `td` has `data-label`. The version at the foot of the menu links to `/About`. The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLOR-12).
 
 **Code**: Microsoft C# guidelines, file-scoped namespaces, `.editorconfig`. The business layer is static classes taking the `AppDbContext` and the actor. No database queries in page
 models or views beyond calling the business layer. English identifiers and comments, UI texts only in the catalog.

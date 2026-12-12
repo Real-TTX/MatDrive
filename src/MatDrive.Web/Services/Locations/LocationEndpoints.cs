@@ -64,7 +64,7 @@ public static class LocationEndpoints
         LocationErrors.Log ??= app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("MatDrive.Locations");
 
         // ---- content ----------------------------------------------------------------------------------------------------------
-        app.MapMethods("/location-files/{id:long}/content", ["GET", "HEAD"], async (long id, string? path, bool? download, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        app.MapMethods("/location-files/{id:long}/content", ["GET", "HEAD"], async (long id, string? path, bool? download, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
         {
             var file = await LocationService.FileAsync(db, connections, me.RequiredId, id, path, http.RequestAborted);
             if (file.NotAllowed)
@@ -85,7 +85,7 @@ public static class LocationEndpoints
             return await ServeAsync(http, connections, file.Value!, download == true);
         });
 
-        app.MapGet("/location-files/{id:long}/zip", async (long id, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        app.MapGet("/location-files/{id:long}/zip", async (long id, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
         {
             var paths = http.Request.Query["path"].Where(p => p is not null).Select(p => p!).Take(1000).ToList();
             var zip = await LocationService.PrepareZipAsync(db, connections, me.RequiredId, id, paths, http.RequestAborted);
@@ -130,19 +130,19 @@ public static class LocationEndpoints
         var live = app.MapGroup("/live/locations").AddEndpointFilter(FileEndpoints.Antiforgery);
 
         // the locations of the person (the pickers of "Move to" and "Copy to")
-        live.MapGet("/targets", async (HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapGet("/targets", async (HttpContext http, MatDriveDb db, CurrentPerson me) =>
         {
             var list = await LocationAccess.ListForPersonAsync(db, me.RequiredId, http.RequestAborted);
             return Results.Json(list.Select(l => new { id = l.Id, name = l.Name, kind = l.Kind.ToString().ToLowerInvariant(), canEdit = l.Role >= AccessRole.Editor }), Json);
         });
 
-        live.MapGet("/{id:long}/folders", async (long id, string? path, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapGet("/{id:long}/folders", async (long id, string? path, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
         {
             var folders = await LocationService.FoldersAsync(db, connections, me.RequiredId, id, path, http.RequestAborted);
             return folders.NotAllowed ? Results.NotFound() : folders.Ok ? Results.Json(folders.Value!.Select(f => new { name = f.Name, path = PathGuard.Display(f.Path) }), Json) : Problem(folders.Error);
         });
 
-        live.MapPut("/{id:long}/file", async (long id, string? folder, string? path, string? conflict, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapPut("/{id:long}/file", async (long id, string? folder, string? path, string? conflict, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
         {
             var mode = conflict switch
             {
@@ -165,31 +165,31 @@ public static class LocationEndpoints
         }).DisableRequestSizeLimitFor();
 
         // which files of an upload are there already (asked once before the bytes go out)
-        live.MapPost("/{id:long}/exists", async (long id, LocationExistsRequest body, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapPost("/{id:long}/exists", async (long id, LocationExistsRequest body, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
             Answer(await LocationService.ExistingAsync(db, connections, me.RequiredId, id, body.Folder, body.Paths ?? [], http.RequestAborted), found => new { existing = found }));
 
-        live.MapPost("/{id:long}/folders", async (long id, LocationNameRequest body, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapPost("/{id:long}/folders", async (long id, LocationNameRequest body, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
             Answer(await LocationService.CreateFolderAsync(db, connections, me.RequiredId, id, body.Path, body.Name, http.RequestAborted), e => new { name = e.Name, path = PathGuard.Display(e.Path) }));
 
-        live.MapPost("/{id:long}/rename", async (long id, LocationNameRequest body, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapPost("/{id:long}/rename", async (long id, LocationNameRequest body, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
             Answer(await LocationService.RenameAsync(db, connections, me.RequiredId, id, body.Path, body.Name, http.RequestAborted), e => new { name = e.Name, path = PathGuard.Display(e.Path) }));
 
-        live.MapPost("/{id:long}/delete", async (long id, LocationPathsRequest body, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapPost("/{id:long}/delete", async (long id, LocationPathsRequest body, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
             Answer(await LocationService.DeleteAsync(db, connections, me.RequiredId, id, body.Paths ?? [], http.RequestAborted), n => new { count = n }));
 
-        live.MapPost("/{id:long}/transfer", async (long id, LocationTransferRequest body, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapPost("/{id:long}/transfer", async (long id, LocationTransferRequest body, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
             Answer(await LocationService.TransferAsync(db, connections, me.RequiredId, id, body.Paths ?? [], body.TargetId, body.TargetPath, body.Move, http.RequestAborted), n => new { count = n }));
 
-        live.MapPost("/{id:long}/to-drive", async (long id, LocationToDriveRequest body, HttpContext http, AppDbContext db, LocationConnections connections, BlobStore store, CurrentUser me) =>
+        live.MapPost("/{id:long}/to-drive", async (long id, LocationToDriveRequest body, HttpContext http, MatDriveDb db, LocationConnections connections, BlobStore store, CurrentPerson me) =>
             Answer(await LocationService.ToDriveAsync(db, connections, store, me.RequiredId, id, body.Paths ?? [], body.DriveId, body.ParentId, http.RequestAborted), n => new { count = n }));
 
-        live.MapPost("/{id:long}/from-drive", async (long id, LocationFromDriveRequest body, HttpContext http, AppDbContext db, LocationConnections connections, BlobStore store, CurrentUser me) =>
+        live.MapPost("/{id:long}/from-drive", async (long id, LocationFromDriveRequest body, HttpContext http, MatDriveDb db, LocationConnections connections, BlobStore store, CurrentPerson me) =>
             Answer(await LocationService.FromDriveAsync(db, connections, store, me.RequiredId, id, body.Ids ?? [], body.Path, http.RequestAborted), n => new { count = n }));
 
-        live.MapPost("/{id:long}/unzip", async (long id, LocationNameRequest body, HttpContext http, AppDbContext db, LocationConnections connections, BlobStore store, CurrentUser me) =>
+        live.MapPost("/{id:long}/unzip", async (long id, LocationNameRequest body, HttpContext http, MatDriveDb db, LocationConnections connections, BlobStore store, CurrentPerson me) =>
             Answer(await LocationService.UnzipAsync(db, connections, store, me.RequiredId, id, body.Path, http.RequestAborted), p => new { path = PathGuard.Display(p), name = PathGuard.NameOf(p) }));
 
-        live.MapGet("/{id:long}/text", async (long id, string? path, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapGet("/{id:long}/text", async (long id, string? path, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             var read = await LocationService.ReadTextAsync(db, connections, me.RequiredId, id, path, http.RequestAborted);
@@ -198,7 +198,7 @@ public static class LocationEndpoints
                 : Problem(read.Error);
         });
 
-        live.MapPut("/{id:long}/text", async (long id, LocationTextRequest body, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapPut("/{id:long}/text", async (long id, LocationTextRequest body, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
         {
             var (status, etag, error) = await LocationService.SaveTextAsync(db, connections, me.RequiredId, id, body.Path, body.Text ?? string.Empty, body.ETag, http.RequestAborted);
             return status switch
@@ -210,7 +210,7 @@ public static class LocationEndpoints
             };
         });
 
-        live.MapGet("/{id:long}/properties", async (long id, string? path, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapGet("/{id:long}/properties", async (long id, string? path, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
         {
             var props = await LocationService.PropertiesAsync(db, connections, me.RequiredId, id, path, http.RequestAborted);
             if (!props.Ok)
@@ -230,12 +230,12 @@ public static class LocationEndpoints
             }, Json);
         });
 
-        live.MapPost("/{id:long}/permissions", async (long id, LocationModeRequest body, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapPost("/{id:long}/permissions", async (long id, LocationModeRequest body, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
             Answer(await LocationService.SetPermissionsAsync(db, connections, me.RequiredId, id, body.Path, body.Mode, http.RequestAborted),
                 p => new { mode = p.Mode, octal = LocationPermissions.ToText(p.Mode), symbols = LocationPermissions.ToSymbols(p.Mode) }));
 
         // the search below a folder: newline-delimited JSON, sent as it is found (closing the request stops it)
-        live.MapGet("/{id:long}/search", async (long id, string? path, string? q, bool? content, bool? hidden, HttpContext http, AppDbContext db, LocationConnections connections, CurrentUser me) =>
+        live.MapGet("/{id:long}/search", async (long id, string? path, string? q, bool? content, bool? hidden, HttpContext http, MatDriveDb db, LocationConnections connections, CurrentPerson me) =>
         {
             var started = false;
             try
@@ -263,7 +263,7 @@ public static class LocationEndpoints
         });
 
         // the folders and files of a drive for "Copy from My Drive" (one level at a time)
-        live.MapGet("/drive-items", async (long driveId, long? parentId, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapGet("/drive-items", async (long driveId, long? parentId, HttpContext http, MatDriveDb db, CurrentPerson me) =>
         {
             var page = await NodeService.ListFolderAsync(db, Actor.Of(me.RequiredId), driveId, parentId, new NodeQuery(null, null, "name", false, 1, 1000), http.RequestAborted);
             return page is null ? Results.NotFound() : Results.Json(page.Items.Select(n => new { n.Id, n.Name, folder = n.IsFolder, n.Size, category = n.Category, n.Colour }), Json);

@@ -10,7 +10,7 @@ namespace MatDrive.Pages.Admin.Locations;
 /// The tab "Access" of a location: whether everybody may use it (as Viewer or Editor) or nobody, and the list of people with their role (added by the address of
 /// their account, changed, removed). Every change is saved at once. A read-only location gives nobody more than Viewer, whatever the list says.
 /// </summary>
-public sealed class AccessModel(AppDbContext db) : AppPageModel
+public sealed class AccessModel(MatDriveDb db) : AppPageModel
 {
     [BindProperty(SupportsGet = true)] public long Id { get; set; }
 
@@ -53,12 +53,13 @@ public sealed class AccessModel(AppDbContext db) : AppPageModel
         }
 
         Flash(Text.T("Common.Saved"));
-        return LocalRedirect($"/Admin/Locations/Access?id={Id}");
+        return LocalRedirect(Where.At($"/Admin/Locations/Access?id={Id}"));
     }
 
     public async Task<IActionResult> OnPostAddAsync()
     {
         var role = Enum.TryParse<AccessRole>(Role, out var r) ? r : AccessRole.Viewer;
+        await Services.PeopleService.FindAsync(db, DriveHost, Email ?? string.Empty, HttpContext.RequestAborted);
         var added = await LocationAdmin.AddPersonAsync(db, UserId, Id, Email, role, HttpContext.RequestAborted);
         if (added.NotAllowed)
         {
@@ -78,7 +79,7 @@ public sealed class AccessModel(AppDbContext db) : AppPageModel
         }
 
         Flash(Text.T("Locations.Access.Added", added.Value!.Name));
-        return LocalRedirect($"/Admin/Locations/Access?id={Id}");
+        return LocalRedirect(Where.At($"/Admin/Locations/Access?id={Id}"));
     }
 
     public async Task<IActionResult> OnPostRoleAsync()
@@ -90,7 +91,7 @@ public sealed class AccessModel(AppDbContext db) : AppPageModel
         }
 
         Flash(Text.T("Common.Saved"));
-        return LocalRedirect($"/Admin/Locations/Access?id={Id}");
+        return LocalRedirect(Where.At($"/Admin/Locations/Access?id={Id}"));
     }
 
     public async Task<IActionResult> OnPostRemoveAsync()
@@ -101,7 +102,7 @@ public sealed class AccessModel(AppDbContext db) : AppPageModel
         }
 
         Flash(Text.T("Locations.Access.Removed"));
-        return LocalRedirect($"/Admin/Locations/Access?id={Id}");
+        return LocalRedirect(Where.At($"/Admin/Locations/Access?id={Id}"));
     }
 
     public string HandlerUrl(string handler) => ButtonRowTagHelper.HandlerUrl(Request, handler);

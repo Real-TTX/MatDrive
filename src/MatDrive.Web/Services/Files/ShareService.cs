@@ -20,18 +20,18 @@ public sealed record OpenedLink(ShareLink Link, Node Node, Drive Drive)
 /// <summary>Sharing: people get a role on an item (and everything below it), links let anybody who has them look (or, for a folder, upload). Managers and owners share.</summary>
 public static class ShareService
 {
-    public static async Task<IReadOnlyList<ShareRow>?> SharesAsync(AppDbContext db, Actor actor, long nodeId, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<ShareRow>?> SharesAsync(MatDriveDb db, Actor actor, long nodeId, CancellationToken ct = default)
     {
         if (await DriveAccess.FindAsync(db, actor, nodeId, ct: ct) is null)
         {
             return null;
         }
 
-        var rows = await db.NodeShares.AsNoTracking().Where(s => s.NodeId == nodeId).Select(s => new { s.UserId, s.User!.DisplayName, s.User.Email, s.Role }).ToListAsync(ct);
+        var rows = await db.NodeShares.AsNoTracking().Where(s => s.NodeId == nodeId).Select(s => new { s.UserId, s.Person!.DisplayName, s.Person.Email, s.Role }).ToListAsync(ct);
         return rows.OrderBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase).Select(r => new ShareRow(r.UserId, r.DisplayName, r.Email, r.Role)).ToList();
     }
 
-    public static async Task<Outcome<ShareRow>> AddAsync(AppDbContext db, Actor actor, long nodeId, string email, AccessRole role, CancellationToken ct = default)
+    public static async Task<Outcome<ShareRow>> AddAsync(MatDriveDb db, Actor actor, long nodeId, string email, AccessRole role, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Manager, ct: ct);
         if (access is null)
@@ -44,8 +44,8 @@ public static class ShareService
             return Outcome<ShareRow>.Fail(Text.T("Members.RoleInvalid"));
         }
 
-        var address = AccountService.Normalize(email);
-        var person = await db.Users.AsNoTracking().Where(u => u.Email == address && u.IsActive).Select(u => new { u.Id, u.DisplayName, u.Email }).FirstOrDefaultAsync(ct);
+        var address = (email ?? string.Empty).Trim().ToLowerInvariant();
+        var person = await db.People.AsNoTracking().Where(u => u.Email == address && u.IsActive).Select(u => new { u.Id, u.DisplayName, u.Email }).FirstOrDefaultAsync(ct);
         if (person is null)
         {
             return Outcome<ShareRow>.Fail(Text.T("Members.NoAccount"));
@@ -68,7 +68,7 @@ public static class ShareService
         return Outcome<ShareRow>.Success(new ShareRow(person.Id, person.DisplayName, person.Email, role));
     }
 
-    public static async Task<bool> SetRoleAsync(AppDbContext db, Actor actor, long nodeId, long userId, AccessRole role, CancellationToken ct = default)
+    public static async Task<bool> SetRoleAsync(MatDriveDb db, Actor actor, long nodeId, long userId, AccessRole role, CancellationToken ct = default)
     {
         if (role is not (AccessRole.Viewer or AccessRole.Editor) || await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Manager, ct: ct) is null)
         {
@@ -79,7 +79,7 @@ public static class ShareService
     }
 
     /// <summary>Ends the sharing with a person (a manager), or a person removes an item shared with them from their list.</summary>
-    public static async Task<bool> RemoveAsync(AppDbContext db, Actor actor, long nodeId, long userId, CancellationToken ct = default)
+    public static async Task<bool> RemoveAsync(MatDriveDb db, Actor actor, long nodeId, long userId, CancellationToken ct = default)
     {
         var self = actor.UserId == userId;
         var access = await DriveAccess.FindAsync(db, actor, nodeId, self ? AccessRole.Viewer : AccessRole.Manager, ct: ct);
@@ -99,7 +99,7 @@ public static class ShareService
 
     // ---- links ------------------------------------------------------------------------------------------------------------------
 
-    public static async Task<IReadOnlyList<LinkRow>?> LinksAsync(AppDbContext db, Actor actor, long nodeId, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<LinkRow>?> LinksAsync(MatDriveDb db, Actor actor, long nodeId, CancellationToken ct = default)
     {
         if (await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Manager, ct: ct) is null)
         {
@@ -108,15 +108,15 @@ public static class ShareService
 
         return await db.ShareLinks.AsNoTracking().Where(l => l.NodeId == nodeId).OrderByDescending(l => l.CreateDate)
             .Select(l => new LinkRow(l.Id, l.Token, l.Role, l.PasswordHash != null, l.ExpiresDate, l.AllowDownload, l.Visits, l.Downloads, l.Note, l.CreateDate,
-                db.Users.IgnoreQueryFilters().Where(u => u.Id == l.CreateUserId).Select(u => u.DisplayName).FirstOrDefault()))
+                db.People.IgnoreQueryFilters().Where(u => u.Id == l.CreateUserId).Select(u => u.DisplayName).FirstOrDefault()))
             .ToListAsync(ct);
     }
 
-    public static async Task<LinkRow?> FindLinkAsync(AppDbContext db, Actor actor, long nodeId, long linkId, CancellationToken ct = default)
+    public static async Task<LinkRow?> FindLinkAsync(MatDriveDb db, Actor actor, long nodeId, long linkId, CancellationToken ct = default)
         => (await LinksAsync(db, actor, nodeId, ct))?.FirstOrDefault(l => l.Id == linkId);
 
     /// <summary>Creates or changes a link of an item (managers).</summary>
-    public static async Task<Outcome<ShareLink>> SaveLinkAsync(AppDbContext db, PasswordService passwords, Actor actor, long nodeId, long? linkId, LinkInput input, CancellationToken ct = default)
+    public static async Task<Outcome<ShareLink>> SaveLinkAsync(MatDriveDb db, PasswordService passwords, Actor actor, long nodeId, long? linkId, LinkInput input, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Manager, ct: ct);
         if (access is null)
@@ -173,7 +173,7 @@ public static class ShareService
         return Outcome<ShareLink>.Success(link);
     }
 
-    public static async Task<bool> DeleteLinkAsync(AppDbContext db, Actor actor, long nodeId, long linkId, CancellationToken ct = default)
+    public static async Task<bool> DeleteLinkAsync(MatDriveDb db, Actor actor, long nodeId, long linkId, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Manager, ct: ct);
         if (access is null)
@@ -191,7 +191,7 @@ public static class ShareService
     }
 
     /// <summary>The link of a secret while it works (not expired, its item not in the trash); null otherwise.</summary>
-    public static async Task<OpenedLink?> OpenLinkAsync(AppDbContext db, Guid token, CancellationToken ct = default)
+    public static async Task<OpenedLink?> OpenLinkAsync(MatDriveDb db, Guid token, CancellationToken ct = default)
     {
         var link = await db.ShareLinks.FirstOrDefaultAsync(l => l.Token == token, ct);
         if (link is null || (link.ExpiresDate is { } e && e < DateTime.UtcNow))
@@ -204,15 +204,15 @@ public static class ShareService
         return node is null || drive is null ? null : new OpenedLink(link, node, drive);
     }
 
-    public static Task CountAsync(AppDbContext db, long linkId, bool download, CancellationToken ct = default)
+    public static Task CountAsync(MatDriveDb db, long linkId, bool download, CancellationToken ct = default)
         => download
             ? db.ShareLinks.Where(l => l.Id == linkId).ExecuteUpdateAsync(s => s.SetProperty(l => l.Downloads, l => l.Downloads + 1), ct)
             : db.ShareLinks.Where(l => l.Id == linkId).ExecuteUpdateAsync(s => s.SetProperty(l => l.Visits, l => l.Visits + 1), ct);
 
     /// <summary>Whether a person wants a mail when something is shared with them, and in which language.</summary>
-    public static async Task<(bool Wants, string Language)> MailPreferenceAsync(AppDbContext db, long userId, CancellationToken ct = default)
+    public static async Task<(bool Wants, string Language)> MailPreferenceAsync(MatDriveDb db, long userId, CancellationToken ct = default)
     {
-        var u = await db.Users.AsNoTracking().Where(x => x.Id == userId).Select(x => new { x.MailOnShare, x.Language }).FirstOrDefaultAsync(ct);
+        var u = await db.People.AsNoTracking().Where(x => x.Id == userId).Select(x => new { x.MailOnShare, x.Language }).FirstOrDefaultAsync(ct);
         return (u?.MailOnShare ?? false, u?.Language ?? string.Empty);
     }
 }

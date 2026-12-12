@@ -12,20 +12,20 @@
     {
         @if (Model.IsFolder)
         {
-            <a class="mat-btn mat-btn--secondary mat-btn--icon" href="/drive/folder/@Model.Id" aria-label="@L["Drive.Open"]" data-tip="@L["Drive.Open"]">@Ui.Icon("folder-open")</a>
+            <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/drive/folder/@Model.Id" aria-label="@L["Drive.Open"]" data-tip="@L["Drive.Open"]">@Ui.Icon("folder-open")</a>
         }
         else
         {
             @if (Model.OpensInOffice)
             {
-                <a class="mat-btn mat-btn--secondary mat-btn--icon" href="/office/open/@Model.Id" target="_blank" rel="noopener" aria-label="@L["Drive.OpenInOffice"]" data-tip="@L["Drive.OpenInOffice"]">@Ui.Icon("external")</a>
+                <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/office/open/@Model.Id" target="_blank" rel="noopener" aria-label="@L["Drive.OpenInOffice"]" data-tip="@L["Drive.OpenInOffice"]">@Ui.Icon("external")</a>
             }
-            <a class="mat-btn mat-btn--secondary mat-btn--icon" href="/files/@Model.Id/content?download=true" aria-label="@L["Drive.Download"]" data-tip="@L["Drive.Download"]">@Ui.Icon("download")</a>
+            <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/files/@Model.Id/content?download=true" aria-label="@L["Drive.Download"]" data-tip="@L["Drive.Download"]">@Ui.Icon("download")</a>
         }
     }
 }
 
-<partial name="_ItemTabs" model="Model" />
+<partial name="_DriveItemTabs" model="Model" />
 
 @if (Model.Node.InTrash)
 {
@@ -33,7 +33,7 @@
 }
 
 <form class="mat-form" method="post" novalidate>
-    <partial name="_FormSummary" model="ViewData.ModelState" />
+    <partial name="_DriveFormSummary" model="ViewData.ModelState" />
     <div class="mat-card">
         <div class="mat-card__body mat-form">
             <md-field name="Name" label="@L["Common.Name"]" required value="@Model.Name" maxlength="255" disabled="@(!canEdit)" msg-required="@L["Common.NameRequired"]" />
@@ -58,7 +58,7 @@
                 {
                     <dt>@L["Drive.Col.Size"]</dt><dd class="mat-mono">@Ui.Bytes(Model.Node.Size)</dd>
                     <dt>@L["Item.Mime"]</dt><dd class="mat-mono">@Model.Node.MimeType</dd>
-                    <dt>@L["Item.Tab.Versions"]</dt><dd><a href="/drive/item/@Model.Id/versions">@Model.Versions</a></dd>
+                    <dt>@L["Item.Tab.Versions"]</dt><dd><a href="@Where.Prefix/drive/item/@Model.Id/versions">@Model.Versions</a></dd>
                 }
                 <dt>@L["Drive.Col.Owner"]</dt><dd>@Model.OwnerName</dd>
                 <dt>@L["Item.Created"]</dt><dd>@Dates.Stamp(Model.Node.CreateDate, Model.Zone)</dd>
@@ -75,7 +75,7 @@
         {
             <div class="mat-btn-row">
                 <button type="submit" class="mat-btn mat-btn--primary" formaction="@Url.Page("Index", "Restore", new { id = Model.Id })" formnovalidate>@Ui.Icon("history")<span>@L["Drive.Restore"]</span></button>
-                <a class="mat-btn mat-btn--secondary" href="/drive/trash">@Ui.Icon("back")<span>@L["Common.Back"]</span></a>
+                <a class="mat-btn mat-btn--secondary" href="@Where.Prefix/drive/trash">@Ui.Icon("back")<span>@L["Common.Back"]</span></a>
                 <span class="mat-btn-row__spacer"></span>
                 <button type="submit" class="mat-btn mat-btn--danger" formaction="@Url.Page("Index", "DeleteForever", new { id = Model.Id })" formnovalidate
                         data-confirm="@L["Drive.DeleteForever.ConfirmNamed", Model.Node.Name]" data-confirm-ok="@L["Drive.DeleteForever"]">@Ui.Icon("trash")<span>@L["Drive.DeleteForever"]</span></button>
@@ -83,7 +83,7 @@
         }
         else
         {
-            <div class="mat-btn-row"><a class="mat-btn mat-btn--secondary" href="/drive/trash">@Ui.Icon("back")<span>@L["Common.Back"]</span></a></div>
+            <div class="mat-btn-row"><a class="mat-btn mat-btn--secondary" href="@Where.Prefix/drive/trash">@Ui.Icon("back")<span>@L["Common.Back"]</span></a></div>
         }
     }
     else if (canEdit)

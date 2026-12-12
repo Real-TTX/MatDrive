@@ -14,7 +14,7 @@ public sealed record OutgoingMail(string To, string ToName, string Subject, stri
 /// Mattiverse sets them). Without it MatDrive sends nothing and everything that needs mail is hidden. Mail is queued and sent in the background, so a page never waits for
 /// the mail server and a mail server that is down never breaks a page.
 /// </summary>
-public sealed class MailService(IConfiguration configuration, ILogger<MailService> logger) : BackgroundService
+public sealed class MailService(IConfiguration configuration, ILogger<MailService> logger) : BackgroundService, MatDrive.Hosting.IDriveMail
 {
     private readonly MatSmtpSettings _smtp = MatSmtpSettings.From(configuration);
     private readonly Channel<OutgoingMail> _queue = Channel.CreateBounded<OutgoingMail>(new BoundedChannelOptions(200) { FullMode = BoundedChannelFullMode.DropOldest });
@@ -33,6 +33,11 @@ public sealed class MailService(IConfiguration configuration, ILogger<MailServic
             _queue.Writer.TryWrite(mail);
         }
     }
+
+    /// <summary>MatDrive's mail (a share tells the person) through the seam of the product.</summary>
+    bool MatDrive.Hosting.IDriveMail.CanSend => IsConfigured;
+
+    void MatDrive.Hosting.IDriveMail.Send(string to, string toName, string subject, string text) => Enqueue(new OutgoingMail(to, toName, subject, text));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

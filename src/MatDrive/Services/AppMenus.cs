@@ -28,12 +28,6 @@ public static partial class AppMenus
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
     };
 
-    [GeneratedRegex("[^a-z0-9-]")]
-    private static partial Regex NotCommand();
-
-    /// <summary>The command of a new document of MatOffice: <c>new-office-&lt;kind&gt;</c>, the kind in the characters a command may have.</summary>
-    public static string OfficeCommand(string kind) => "new-office-" + NotCommand().Replace(kind.ToLowerInvariant(), "-");
-
     public static IReadOnlyList<AppMenu> For(MenuModel menu, bool admin)
     {
         ArgumentNullException.ThrowIfNull(menu);
@@ -53,7 +47,7 @@ public static partial class AppMenus
         if (menu.OfficeKinds.Count > 0)
         {
             file.Add(AppMenuItem.Line);
-            file.AddRange(menu.OfficeKinds.Select(k => new AppMenuItem(k.Name, Command: OfficeCommand(k.Kind))));
+            file.AddRange(menu.OfficeKinds.Select(k => new AppMenuItem(k.Name, Command: MenuModel.OfficeCommand(k.Kind))));
         }
 
         var go = new List<AppMenuItem>

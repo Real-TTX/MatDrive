@@ -96,12 +96,12 @@ public static class Database
         }
     }
 
-    /// <summary>Once, after the migrations: the settings of the old page Integrations become the binding office.edit entered by hand (<see cref="OfficeService.MoveOldSettingsAsync"/>).</summary>
+    /// <summary>Once, after the migrations: the settings of the old page Integrations become the binding office.edit entered by hand (<see cref="OldOfficeSettingsMove.MoveOldSettingsAsync"/>).</summary>
     public static async Task MoveOldOfficeSettingsAsync(WebApplication app)
     {
         using var scope = app.Services.CreateScope();
         var services = scope.ServiceProvider;
-        var result = await OfficeService.MoveOldSettingsAsync(
+        var result = await OldOfficeSettingsMove.MoveOldSettingsAsync(
             services.GetRequiredService<AppDbContext>(),
             services.GetRequiredService<IDataProtectionProvider>(),
             services.GetRequiredService<MatBindings>(),

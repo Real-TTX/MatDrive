@@ -9,7 +9,7 @@ using MatDrive.Services.Accounts;
 namespace MatDrive.Pages.Account;
 
 /// <summary>The profile: name, language, time zone, the look, and whether a mail comes when something is shared. The theme button of the menu saves here too (handler Theme).</summary>
-public sealed class IndexModel(AppDbContext db, MailService mail) : AppPageModel
+public sealed class IndexModel(AppDbContext db, MatDriveDb drive, MailService mail) : AppPageModel
 {
     [BindProperty] public string DisplayName { get; set; } = string.Empty;
 
@@ -37,7 +37,7 @@ public sealed class IndexModel(AppDbContext db, MailService mail) : AppPageModel
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (await Profiles.GetAsync(db, UserId, HttpContext.RequestAborted) is not { } user)
+        if (await Profiles.GetAsync(db, drive, UserId, HttpContext.RequestAborted) is not { } user)
         {
             return NotFound();
         }
@@ -54,10 +54,10 @@ public sealed class IndexModel(AppDbContext db, MailService mail) : AppPageModel
     public async Task<IActionResult> OnPostAsync()
     {
         var input = new ProfileInput(DisplayName, Language, TimeZone, MailOnShare, Scheme);
-        var (user, errors) = await Profiles.UpdateAsync(db, UserId, input, mail.IsConfigured, HttpContext.RequestAborted);
+        var (user, errors) = await Profiles.UpdateAsync(db, drive, UserId, input, mail.IsConfigured, HttpContext.RequestAborted);
         if (user is null)
         {
-            Email = (await Profiles.GetAsync(db, UserId))?.Email ?? string.Empty;
+            Email = (await Profiles.GetAsync(db, drive, UserId))?.Email ?? string.Empty;
             errors.ForEach(e => ModelState.AddModelError(e.Field, e.Message));
             return Page();
         }

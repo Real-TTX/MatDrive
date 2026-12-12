@@ -1,0 +1,28 @@
+@model MenuModel
+@*
+    MatDrive in the body of the host's layout, before MatUi's script (MatDesign docs/PRODUCT-MODULES.md section 1): where its pages and endpoints are (#md-shell,
+    read by js/util.js: data-matdrive-base), the menu "New" (a folder, files, a folder from the device, the documents of the office editor when one is bound; drive.js
+    opens My Drive first on a page that is no folder), the texts of the scripts and drive.js. The host gives the menu of the person (MenuService).
+*@
+@{
+    var basePath = Context.Request.PathBase + Where.Base;
+}
+<div id="md-shell" hidden data-matdrive-base="@basePath" data-matdrive-person="@Me.Id"></div>
+
+<div class="mat-menu" id="new-menu" role="menu" aria-label="@L["Drive.New"]" hidden>
+    <button type="button" class="mat-menu__item" role="menuitem" data-new="folder" data-app-command="new-folder">@Ui.Icon("folder-plus")<span>@L["Drive.NewFolder"]</span></button>
+    <div class="mat-menu__sep" role="separator"></div>
+    <button type="button" class="mat-menu__item" role="menuitem" data-new="files">@Ui.Icon("upload")<span>@L["Drive.UploadFiles"]</span></button>
+    <button type="button" class="mat-menu__item" role="menuitem" data-new="dir">@Ui.Icon("folder-upload")<span>@L["Drive.UploadFolder"]</span></button>
+    @if (Model.OfficeKinds.Count > 0)
+    {
+        <div class="mat-menu__sep" role="separator"></div>
+        @foreach (var k in Model.OfficeKinds)
+        {
+            <button type="button" class="mat-menu__item md-office-kind" role="menuitem" data-new="office:@k.Kind" data-app-command="@MenuModel.OfficeCommand(k.Kind)"><svg class="mat-icon" data-colour="@k.Colour" aria-hidden="true" focusable="false"><use href="#mat-i-kind-@k.Kind"></use></svg><span>@k.Name</span></button>
+        }
+    }
+</div>
+
+@ClientTexts.Script()
+<script src="~/_content/MatDrive.Web/js/drive.js" asp-append-version="true"></script>

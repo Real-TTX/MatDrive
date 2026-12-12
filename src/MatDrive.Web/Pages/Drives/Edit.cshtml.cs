@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MatDrive.Pages.Drives;
 
 /// <summary>A shared drive: create one (the person becomes its manager), change its name, description and colour, delete it with everything in it (managers).</summary>
-public sealed class EditModel(AppDbContext db, BlobStore store) : AppPageModel
+public sealed class EditModel(MatDriveDb db, BlobStore store) : AppPageModel
 {
     [BindProperty(SupportsGet = true)] public long? Id { get; set; }
 
@@ -63,7 +63,7 @@ public sealed class EditModel(AppDbContext db, BlobStore store) : AppPageModel
             }
 
             Flash(Text.T("Common.Saved"));
-            return LocalRedirect($"/drive/shared-drive/{id}");
+            return LocalRedirect(Where.At($"/drive/shared-drive/{id}"));
         }
 
         var created = await DriveService.CreateSharedAsync(db, UserId, input);
@@ -74,7 +74,7 @@ public sealed class EditModel(AppDbContext db, BlobStore store) : AppPageModel
         }
 
         Flash(Text.T("Drives.Created", created.Value!.Name));
-        return LocalRedirect($"/drives/members?id={created.Value.Id}");
+        return LocalRedirect(Where.At($"/drives/members?id={created.Value.Id}"));
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
@@ -96,6 +96,6 @@ public sealed class EditModel(AppDbContext db, BlobStore store) : AppPageModel
         }
 
         Flash(Text.T("Drives.Deleted", Name));
-        return LocalRedirect("/drives");
+        return LocalRedirect(Where.At("/drives"));
     }
 }

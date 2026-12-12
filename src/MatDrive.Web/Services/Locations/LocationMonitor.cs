@@ -63,7 +63,7 @@ public sealed class LocationMonitor(IServiceScopeFactory scopes, LocationConnect
             List<StorageLocation> locations;
             using (var scope = scopes.CreateScope())
             {
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var db = scope.ServiceProvider.GetRequiredService<MatDriveDb>();
                 locations = await db.StorageLocations.AsNoTracking().Where(l => l.IsActive).ToListAsync(ct);
             }
 
@@ -90,7 +90,7 @@ public sealed class LocationMonitor(IServiceScopeFactory scopes, LocationConnect
     public async Task<(int Active, IReadOnlyList<string> Unreachable)> HealthAsync(CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<MatDriveDb>();
         var active = await db.StorageLocations.AsNoTracking().Where(l => l.IsActive).Select(l => new { l.Id, l.Name }).ToListAsync(ct);
         var down = active.Where(l => connections.StatusOf(l.Id) is { Reachable: false }).Select(l => l.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         return (active.Count, down);

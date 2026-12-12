@@ -6,11 +6,11 @@ namespace MatDrive.Services.Files;
 /// <summary>Small questions the pages ask about items and people (no right is needed: the page has the item already through <see cref="DriveAccess"/>).</summary>
 public static class NodeInfo
 {
-    public static async Task<string?> OwnerNameAsync(AppDbContext db, long userId, CancellationToken ct = default)
-        => await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
+    public static async Task<string?> OwnerNameAsync(MatDriveDb db, long userId, CancellationToken ct = default)
+        => await db.People.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
 
     /// <summary>The largest files of a drive (the page "Storage").</summary>
-    public static async Task<IReadOnlyList<NodeRow>?> LargestAsync(AppDbContext db, long userId, long driveId, int count, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<NodeRow>?> LargestAsync(MatDriveDb db, long userId, long driveId, int count, CancellationToken ct = default)
     {
         if (await DriveAccess.FindDriveAsync(db, userId, driveId, ct: ct) is null)
         {
@@ -24,7 +24,7 @@ public static class NodeInfo
     }
 
     /// <summary>The bytes in the trash and in older versions of a drive.</summary>
-    public static async Task<(long Trash, long OldVersions)> SpareBytesAsync(AppDbContext db, long driveId, CancellationToken ct = default)
+    public static async Task<(long Trash, long OldVersions)> SpareBytesAsync(MatDriveDb db, long driveId, CancellationToken ct = default)
     {
         var trash = await db.Nodes.Where(n => n.DriveId == driveId && n.InTrash && n.Kind == NodeKind.File).SumAsync(n => n.Size, ct);
         var nodes = db.Nodes.IgnoreQueryFilters().Where(n => n.DriveId == driveId);
@@ -33,6 +33,6 @@ public static class NodeInfo
     }
 
     /// <summary>Suggestions for the search of the top bar: names that match, folders first (only what the person can see).</summary>
-    public static async Task<IReadOnlyList<NodeRow>> SuggestAsync(AppDbContext db, long userId, string text, int count, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<NodeRow>> SuggestAsync(MatDriveDb db, long userId, string text, int count, CancellationToken ct = default)
         => (await NodeService.SearchAsync(db, userId, new NodeQuery(text, null, "name", false, 1, count), ct)).Items;
 }

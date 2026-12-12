@@ -8,7 +8,7 @@ using System.Text.Json;
 using MatDrive.Data;
 using MatDrive.Localization;
 using MatDrive.Services.Files;
-using MatPlatform;
+using MatDrive.Hosting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,26 +29,10 @@ public sealed record OfficeStatus(bool Bound, IReadOnlyList<OfficeKind> Kinds, D
     public bool Pending => Bound && Kinds.Count == 0 && Problem is null;
 }
 
-/// <summary>What happened at the start to the settings of the old page Integrations (<see cref="OfficeService.MoveOldSettingsAsync"/>).</summary>
-public enum OldOfficeSettings
-{
-    /// <summary>There were none.</summary>
-    None,
-
-    /// <summary>Moved into the binding entered by hand, then cleared.</summary>
-    Moved,
-
-    /// <summary>The variables bind the capability: the old values stay, they move once the variables are gone.</summary>
-    Kept,
-
-    /// <summary>Switched off, incomplete, unreadable, or a binding was entered by hand already: cleared without moving.</summary>
-    Dropped,
-}
-
 /// <summary>
 /// The office editor of the office files of MatDrive (MatOffice, its own container), reached through the capability <c>office.edit</c> of the Mat app model: the
-/// binding (<see cref="MatBindings"/>) gives the address for the browser (<see cref="MatBinding.Url"/>), the address for the calls of this server
-/// (<see cref="MatBinding.ServerUrl"/>) and the key. Mattiverse makes the binding by itself; without it an administrator enters the values in Administration →
+/// binding (<see cref="IOfficeBindings"/>, from the host) gives the address for the browser (<see cref="OfficeBinding.Url"/>), the address for the calls of this server
+/// (<see cref="OfficeBinding.ServerUrl"/>) and the key. Mattiverse makes the binding by itself; without it an administrator enters the values in Administration →
 /// Connections. Bound = on: nothing else switches the integration.
 /// To open a file, MatDrive starts a session at the editor (<c>POST …/sessions</c>) and hands over where it reads and writes the file
 /// (<c>/api/v1/office/files/{id}/content</c> here, at the address of MatDrive for other apps) together with a token that names the file, the person and the
@@ -58,7 +42,10 @@ public enum OldOfficeSettings
 /// </summary>
 public static class OfficeService
 {
-    public const string Capability = MatCapabilities.OfficeEdit;
+    public const string Capability = "office.edit";
+
+    /// <summary>The named HttpClient of the calls to the editor.</summary>
+    public const string HttpClientName = "office";
 
     public static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(12);
 
@@ -76,14 +63,12 @@ public static class OfficeService
 
     public const string ProtectorPurpose = "MatDrive.Office.FileToken";
 
-    /// <summary>The purpose of the key of the old settings (only read to move them into the binding).</summary>
-    public const string OldKeyPurpose = "MatDrive.Office.ApiKey";
 
     /// <summary>
     /// Where the endpoints of <c>office.edit</c> are at the provider: under <c>/api/provides/office.edit</c> (contract 2), else under <c>/api/v1/host</c> (a MatOffice
     /// from before the bindings). The one that answered is remembered per address.
     /// </summary>
-    private static readonly string[] ApiBases = ["/api/provides/" + MatCapabilities.OfficeEdit, "/api/v1/host"];
+    private static readonly string[] ApiBases = ["/api/provides/" + Capability, "/api/v1/host"];
 
     private static readonly ConcurrentDictionary<string, string> KnownBase = new(StringComparer.Ordinal);
 
@@ -92,7 +77,7 @@ public static class OfficeService
     // ---- the binding and the formats -------------------------------------------------------------------------------------------
 
     /// <summary>A mark of a binding (the address for the server and the key): the formats kept belong to the binding with this mark. Empty when nothing is bound.</summary>
-    public static string Fingerprint(MatBinding office)
+    public static string Fingerprint(OfficeBinding office)
     {
         ArgumentNullException.ThrowIfNull(office);
         return office.IsBound
@@ -101,32 +86,32 @@ public static class OfficeService
     }
 
     /// <summary>The kinds the bound editor opens (for the menus of everybody); empty while nothing is bound or the formats of this binding are not there.</summary>
-    public static async Task<IReadOnlyList<OfficeKind>> ActiveKindsAsync(AppDbContext db, MatBindings bindings, CancellationToken ct = default)
-        => (await StatusAsync(db, await bindings.GetAsync(Capability, ct), ct)).Kinds;
+    public static async Task<IReadOnlyList<OfficeKind>> ActiveKindsAsync(MatDriveDb db, IOfficeBindings bindings, CancellationToken ct = default)
+        => (await StatusAsync(db, await bindings.GetAsync(ct), ct)).Kinds;
 
     /// <summary>What MatDrive knows of the bound editor: the kinds fetched for this binding, when, and the problem of the last fetch.</summary>
-    public static async Task<OfficeStatus> StatusAsync(AppDbContext db, MatBinding office, CancellationToken ct = default)
+    public static async Task<OfficeStatus> StatusAsync(MatDriveDb db, OfficeBinding office, CancellationToken ct = default)
     {
         if (!office.IsBound)
         {
             return new OfficeStatus(false, [], null, null);
         }
 
-        var s = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1, ct);
+        var s = await db.Settings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1, ct);
         return s is null || s.OfficeFormatsBinding != Fingerprint(office)
             ? new OfficeStatus(true, [], null, null)
             : new OfficeStatus(true, KindsOf(s, office), s.OfficeCheckedDate, s.OfficeProblem);
     }
 
     /// <summary>The kinds kept for this binding (none when they belong to another one or the last fetch failed).</summary>
-    private static IReadOnlyList<OfficeKind> KindsOf(SystemSetting s, MatBinding office)
+    private static IReadOnlyList<OfficeKind> KindsOf(DriveSetting s, OfficeBinding office)
         => office.IsBound && s.OfficeFormatsBinding == Fingerprint(office) && s.OfficeProblem is null ? ParseKinds(s.OfficeFormats) : [];
 
     /// <summary>
     /// Whether the formats have to be fetched: bound, and they belong to another binding, were never fetched, are older than <see cref="FormatsMaxAge"/>, or the
     /// last fetch failed more than <see cref="RetryAfter"/> ago.
     /// </summary>
-    public static bool NeedsRefresh(SystemSetting s, MatBinding office, DateTime nowUtc)
+    public static bool NeedsRefresh(DriveSetting s, OfficeBinding office, DateTime nowUtc)
     {
         ArgumentNullException.ThrowIfNull(s);
         return office.IsBound
@@ -137,7 +122,7 @@ public static class OfficeService
     /// Asks the bound editor which files it opens (and so checks the address and the key) when that is due (<see cref="NeedsRefresh"/>) or <paramref name="force"/>,
     /// and keeps the answer with the mark of the binding. A failure keeps no kinds (office files open in the preview) and the problem, for the health check.
     /// </summary>
-    public static async Task<Outcome<IReadOnlyList<OfficeKind>>> RefreshAsync(AppDbContext db, HttpClient http, MatBinding office, bool force = false, CancellationToken ct = default)
+    public static async Task<Outcome<IReadOnlyList<OfficeKind>>> RefreshAsync(MatDriveDb db, HttpClient http, OfficeBinding office, bool force = false, CancellationToken ct = default)
     {
         if (!office.IsBound)
         {
@@ -164,7 +149,7 @@ public static class OfficeService
     }
 
     /// <summary>"Check now" of an administrator: fetches the formats of the bound editor now.</summary>
-    public static async Task<Outcome<IReadOnlyList<OfficeKind>>> CheckAsync(AppDbContext db, HttpClient http, MatBinding office, long adminId, CancellationToken ct = default)
+    public static async Task<Outcome<IReadOnlyList<OfficeKind>>> CheckAsync(MatDriveDb db, HttpClient http, OfficeBinding office, long adminId, CancellationToken ct = default)
         => await IsAdminAsync(db, adminId, ct)
             ? await RefreshAsync(db, http, office, force: true, ct)
             : Outcome<IReadOnlyList<OfficeKind>>.Denied();
@@ -184,7 +169,7 @@ public static class OfficeService
     }
 
     /// <summary>The answer of <c>…/formats</c> (as it came) or the code of the problem; at most <see cref="FormatsTimeout"/>, so a page that asks does not hang.</summary>
-    private static async Task<(string? Body, string? Problem)> FetchFormatsAsync(HttpClient http, MatBinding office, CancellationToken ct)
+    private static async Task<(string? Body, string? Problem)> FetchFormatsAsync(HttpClient http, OfficeBinding office, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(FormatsTimeout);
@@ -228,74 +213,15 @@ public static class OfficeService
         return null;
     }
 
-    // ---- the settings of the old page Integrations ---------------------------------------------------------------------------
-
-    /// <summary>
-    /// Once at the start: the settings of the old page Integrations become the binding entered by hand, when they say "on" with an address and a key, nothing was entered
-    /// by hand yet and no variable binds <c>office.edit</c>; then they are cleared. While the variables bind it, they stay (and move once the variables are gone).
-    /// Settings that were switched off, incomplete or unreadable are cleared. The address of MatDrive for other apps stays: it is MatDrive's own setting.
-    /// </summary>
-    public static async Task<OldOfficeSettings> MoveOldSettingsAsync(AppDbContext db, IDataProtectionProvider protection, MatBindings bindings, MatBindingStore store, CancellationToken ct = default)
-    {
-        var s = await db.SystemSettings.FirstOrDefaultAsync(x => x.Id == 1, ct);
-        if (s is null || (!s.OfficeEnabled && s.OfficeUrl is null && s.OfficeInternalUrl is null && s.OfficeKeyProtected is null))
-        {
-            return OldOfficeSettings.None;
-        }
-
-        if (bindings.IsFixed(Capability) || !bindings.CanBindByHand)
-        {
-            return OldOfficeSettings.Kept;
-        }
-
-        var result = OldOfficeSettings.Dropped;
-        var key = OldKey(protection, s.OfficeKeyProtected);
-        if (s.OfficeEnabled && s.OfficeUrl is not null && key is not null && await store.UsedAsync(Capability, ct) is null)
-        {
-            var problems = await bindings.SaveByHandAsync(Capability, new Dictionary<string, string?>
-            {
-                [MatCapabilities.Url] = s.OfficeUrl,
-                [MatCapabilities.InternalUrl] = s.OfficeInternalUrl,
-                [MatCapabilities.Key] = key,
-            }, Languages.Default, ct);
-            result = problems.Count == 0 ? OldOfficeSettings.Moved : OldOfficeSettings.Dropped;
-        }
-
-        s.OfficeEnabled = false;
-        s.OfficeUrl = null;
-        s.OfficeInternalUrl = null;
-        s.OfficeKeyProtected = null;
-        await db.SaveChangesAsync(ct);
-        return result;
-    }
-
-    private static string? OldKey(IDataProtectionProvider protection, string? protectedKey)
-    {
-        if (string.IsNullOrEmpty(protectedKey))
-        {
-            return null;
-        }
-
-        try
-        {
-            return protection.CreateProtector(OldKeyPurpose).Unprotect(protectedKey);
-        }
-        catch (CryptographicException)
-        {
-            return null; // the keys of the data volume changed: it cannot be read any more
-        }
-    }
-
     // ---- open and create --------------------------------------------------------------------------------------------------------
 
     /// <summary>
     /// Opens a file in the editor: starts a session there and answers the address the browser goes to. Editors edit, everybody else reads; a format the editor
     /// cannot write opens read-only. The editor reads and writes the file at the address of MatDrive for other apps (<c>MAT_INTERNAL_URL</c>, else the stored
-    /// address for other apps, else the public address); the browser comes back to the public address (<c>MAT_PUBLIC_URL</c>, else the stored one, else
-    /// <paramref name="requestOrigin"/>, the address of this request).
+    /// address for other apps, else the public address: <paramref name="forApps"/>, from the host); the browser comes back to <paramref name="origin"/> (the public address).
     /// </summary>
-    public static async Task<Outcome<string>> OpenAsync(AppDbContext db, IDataProtectionProvider protection, HttpClient http, MatBinding office, MatPlatformSettings platform,
-        Actor actor, long nodeId, string requestOrigin, string language, CancellationToken ct = default)
+    public static async Task<Outcome<string>> OpenAsync(MatDriveDb db, IDataProtectionProvider protection, HttpClient http, OfficeBinding office, DriveOptions where,
+        Actor actor, long nodeId, string origin, string forApps, string language, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, ct: ct);
         if (access is null || access.Node.Kind != NodeKind.File || actor.UserId is not { } userId)
@@ -314,17 +240,15 @@ public static class OfficeService
             return Outcome<string>.Fail(Text.T("Office.CannotOpen"));
         }
 
-        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
+        var user = await db.People.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
         var canWrite = access.CanEdit && format.Format.Write;
         var token = Protector(protection).Protect($"{nodeId}|{userId}|{(canWrite ? 1 : 0)}", TokenLifetime);
-        var origin = InstanceService.PublicUrlOf(s, platform) ?? requestOrigin.TrimEnd('/');
-        var forApps = InstanceService.AppsUrlOf(s, platform) ?? origin;
-        var back = origin + (access.Node.ParentId is { } p ? $"/drive/folder/{p}" : access.Drive.Kind == DriveKind.Shared ? $"/drive/shared-drive/{access.Drive.Id}" : "/drive");
+        var back = origin.TrimEnd('/') + where.At(access.Node.ParentId is { } p ? $"/drive/folder/{p}" : access.Drive.Kind == DriveKind.Shared ? $"/drive/shared-drive/{access.Drive.Id}" : "/drive");
         var body = new
         {
             fileId = nodeId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             fileName = access.Node.Name,
-            contentUrl = $"{forApps}/api/v1/office/files/{nodeId}/content",
+            contentUrl = $"{forApps.TrimEnd('/')}{where.Prefix}/api/v1/office/files/{nodeId}/content",
             accessToken = token,
             canWrite,
             user = new { id = userId.ToString(System.Globalization.CultureInfo.InvariantCulture), name = user.DisplayName, email = user.Email },
@@ -363,7 +287,7 @@ public static class OfficeService
     }
 
     /// <summary>A new document of the editor (an empty file of the kind, in the format the editor proposes) in a folder; answers the new file.</summary>
-    public static async Task<Outcome<Node>> CreateAsync(AppDbContext db, BlobStore store, HttpClient http, MatBinding office, Actor actor, long driveId, long? parentId,
+    public static async Task<Outcome<Node>> CreateAsync(MatDriveDb db, BlobStore store, HttpClient http, OfficeBinding office, Actor actor, long driveId, long? parentId,
         string kind, string language, CancellationToken ct = default)
     {
         var k = (await StatusAsync(db, office, ct)).Kinds.FirstOrDefault(x => x.Kind == kind);
@@ -421,14 +345,14 @@ public static class OfficeService
 
     // ---- helpers ----------------------------------------------------------------------------------------------------------------
 
-    private static Task<SystemSetting> LoadAsync(AppDbContext db, CancellationToken ct) => SettingsStore.LoadAsync(db, ct);
+    private static Task<DriveSetting> LoadAsync(MatDriveDb db, CancellationToken ct) => DriveSettings.LoadAsync(db, ct);
 
     /// <summary>
     /// A call of an endpoint of <c>office.edit</c> at the address for the server, with the key of the binding: at the base that answered last for this address,
     /// else <c>/api/provides/office.edit</c> and then <c>/api/v1/host</c> (an endpoint a provider does not have answers 401, 404 or 405 there). The answer of the
     /// last base tried, a 401 before any other refusal.
     /// </summary>
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient http, MatBinding office, HttpMethod method, string path, Func<HttpContent>? content, CancellationToken ct)
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient http, OfficeBinding office, HttpMethod method, string path, Func<HttpContent>? content, CancellationToken ct)
     {
         var server = office.ServerUrl ?? throw new InvalidOperationException("office.edit is not bound.");
         IEnumerable<string> bases = KnownBase.TryGetValue(server, out var known) ? [known, .. ApiBases.Where(b => b != known)] : ApiBases;
@@ -494,8 +418,8 @@ public static class OfficeService
         }
     }
 
-    private static Task<bool> IsAdminAsync(AppDbContext db, long userId, CancellationToken ct)
-        => db.Users.AnyAsync(u => u.Id == userId && u.IsActive && u.Role == UserRole.Admin, ct);
+    private static Task<bool> IsAdminAsync(MatDriveDb db, long userId, CancellationToken ct)
+        => db.People.AnyAsync(u => u.Id == userId && u.IsActive && u.IsAdmin, ct);
 
     private sealed record ErrorAnswer(string? Error);
 

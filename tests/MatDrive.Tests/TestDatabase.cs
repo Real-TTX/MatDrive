@@ -1,4 +1,6 @@
 using MatDrive.Data;
+using MatDrive.Hosting;
+using MatDrive.Services;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -16,7 +18,10 @@ public sealed class DbFactAttribute : FactAttribute
     }
 }
 
-/// <summary>A database of its own for one test, migrated like the real one (so the migrations are tested too), dropped afterwards.</summary>
+/// <summary>
+/// A database of its own for one test, migrated like the real one (so the migrations are tested too: the shell's first, which moves the product's tables into the
+/// schema matdrive, then the product's), dropped afterwards. <see cref="Db"/> is the product (MatDriveDb), <see cref="Accounts"/> the shell's accounts.
+/// </summary>
 public sealed class TestDatabase : IAsyncDisposable
 {
     private readonly string _name = "matdrive_t_" + Guid.NewGuid().ToString("N")[..12];
@@ -27,7 +32,14 @@ public sealed class TestDatabase : IAsyncDisposable
 
     public static string? Admin => Environment.GetEnvironmentVariable("MATDRIVE_TEST_DB");
 
-    public AppDbContext Db { get; private set; } = null!;
+    /// <summary>The product's database (drives, files, shares … in the schema matdrive).</summary>
+    public MatDriveDb Db { get; private set; } = null!;
+
+    /// <summary>The standalone shell's accounts (User, sessions, app passwords, settings of the installation).</summary>
+    public AppDbContext Accounts { get; private set; } = null!;
+
+    /// <summary>The connection string of this database.</summary>
+    public string Connection { get; private set; } = string.Empty;
 
     /// <summary>A new database; <paramref name="migrate"/> = false leaves it empty (a test of a migration takes it step by step).</summary>
     public static async Task<TestDatabase> CreateAsync(bool migrate = true)
@@ -41,9 +53,16 @@ public sealed class TestDatabase : IAsyncDisposable
         }
 
         var connection = new NpgsqlConnectionStringBuilder(Admin) { Database = test._name }.ConnectionString;
-        test.Db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
+        test.Connection = connection;
+        var accounts = new DbContextOptionsBuilder<AppDbContext>();
+        AppDbContext.Use(accounts, connection);
+        test.Accounts = new AppDbContext(accounts.Options);
+        var options = new DbContextOptionsBuilder<MatDriveDb>();
+        MatDriveDb.Use(options, connection);
+        test.Db = new MatDriveDb(options.Options);
         if (migrate)
         {
+            await test.Accounts.Database.MigrateAsync();
             await test.Db.Database.MigrateAsync();
         }
 
@@ -54,14 +73,16 @@ public sealed class TestDatabase : IAsyncDisposable
     public async Task<User> AddUserAsync(string name, UserRole role = UserRole.User)
     {
         var user = new User { Email = $"{name.ToLowerInvariant()}@example.com", DisplayName = name, PasswordHash = "x", Role = role };
-        Db.Users.Add(user);
-        await Db.SaveChangesAsync();
+        Accounts.Users.Add(user);
+        await Accounts.SaveChangesAsync();
+        await PeopleService.EnsureAsync(Db, new DrivePerson(user.Id, user.DisplayName, user.Email, true, role == UserRole.Admin));
         return user;
     }
 
     public async ValueTask DisposeAsync()
     {
         await Db.DisposeAsync();
+        await Accounts.DisposeAsync();
         NpgsqlConnection.ClearAllPools();
         await using var admin = new NpgsqlConnection(Admin);
         await admin.OpenAsync();

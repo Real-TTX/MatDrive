@@ -8,10 +8,10 @@
     var crumbs = new List<(string, string?)>();
     if (Model.Mode == "folder")
     {
-        var root = Model.CurrentDrive!.Kind == DriveKind.Shared ? (Model.CurrentDrive.Name, $"/drive/shared-drive/{Model.CurrentDrive.Id}")
-            : Model.CurrentDrive.OwnerId == Me.Id ? (L["Drive.My"].Value, "/drive") : (L["Drive.SharedWithMe"].Value, "/drive/shared");
+        var root = Model.CurrentDrive!.Kind == DriveKind.Shared ? (Model.CurrentDrive.Name, Where.At($"/drive/shared-drive/{Model.CurrentDrive.Id}"))
+            : Model.CurrentDrive.OwnerId == Me.Id ? (L["Drive.My"].Value, Where.At("/drive")) : (L["Drive.SharedWithMe"].Value, Where.At("/drive/shared"));
         crumbs.Add((root.Item1, root.Item2));
-        crumbs.AddRange(Model.Path.Select(c => (c.Name, (string?)$"/drive/folder/{c.Id}")));
+        crumbs.AddRange(Model.Path.Select(c => (c.Name, (string?)Where.At($"/drive/folder/{c.Id}"))));
     }
     else
     {
@@ -23,23 +23,22 @@
     ViewData["PageSub"] = trash ? L["Drive.Trash.Sub"].Value : Model.Mode == "shared" ? L["Drive.SharedWithMe.Sub"].Value : null;
     var office = System.Text.Json.JsonSerializer.Serialize(Model.OfficeKinds.Select(k => new { k.Kind, k.Name, k.Colour, formats = k.Formats.Where(f => f.Open).Select(f => new { f.Ext, f.Write }) }));
 }
-@inject CurrentUser Me
 
 @section TopActions {
     @if (Model.Mode == "folder")
     {
-        <a class="mat-btn mat-btn--secondary mat-btn--icon" href="/drive/item/@Model.Folder!.Id" aria-label="@L["Drive.Details"]" data-tip="@L["Drive.Details"]">@Ui.Icon("info")</a>
+        <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/drive/item/@Model.Folder!.Id" aria-label="@L["Drive.Details"]" data-tip="@L["Drive.Details"]">@Ui.Icon("info")</a>
     }
     @if (Model.Mode == "shared-drive")
     {
-        <a class="mat-btn mat-btn--secondary mat-btn--icon" href="/drives/edit?id=@Model.CurrentDrive!.Id" aria-label="@L["Drives.Settings"]" data-tip="@L["Drives.Settings"]">@Ui.Icon("settings")</a>
+        <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/drives/edit?id=@Model.CurrentDrive!.Id" aria-label="@L["Drives.Settings"]" data-tip="@L["Drives.Settings"]">@Ui.Icon("settings")</a>
     }
 }
 
 <div class="md-explorer mat-list" id="md-explorer" data-view-scope data-selectable
      data-drive="@Model.CurrentDrive!.Id" data-folder="@Model.Folder?.Id" data-mode="@Model.Mode" data-can-add="@(Model.CanAdd ? "true" : "false")" data-office="@office"
      data-to-location="@(Model.CanCopyToLocation ? "true" : "false")">
-    <partial name="_Toolbar" model="Model.Toolbar" />
+    <partial name="_DriveToolbar" model="Model.Toolbar" />
 
     @* what is selected: the actions for several items at once (LIST-07 for many) *@
     <div class="mat-bulk md-bulk" data-bulk-bar hidden>
@@ -77,7 +76,7 @@
             _ => ("folder-open", L["Drive.Folder.Empty"].Value, L[Model.CanAdd ? "Drive.Folder.EmptyText" : "Drive.Folder.EmptyReadOnly"].Value),
         };
         <div class="md-dropzone-host">
-            <partial name="_Empty" model="@(new EmptyStateModel(icon, title, text, !searching, null, null, Model.Toolbar.UrlReset()))" />
+            <partial name="_DriveEmpty" model="@(new EmptyStateModel(icon, title, text, !searching, null, null, Model.Toolbar.UrlReset()))" />
         </div>
     }
     else
@@ -103,7 +102,7 @@
                             data-office="@(Model.OpensInOffice(n) ? "1" : null)" data-office-default="@(Model.OpensInOfficeByDefault(n) ? "1" : null)" data-starred="@(n.IsStarred ? "1" : null)" data-text="@(n.IsFolder ? null : FileTypes.IsEditableText(n.Name, n.Size) ? "1" : null)" data-drop-folder="@(n.IsFolder && !trash ? n.Id : null)" draggable="@(trash ? "false" : "true")">
                             <td class="mat-table__check"><input type="checkbox" class="mat-check__input" data-select-row value="@n.Id" aria-label="@L["Drive.SelectNamed", n.Name]" /></td>
                             <td data-label="@L["Common.Name"]" class="mat-table__primary">
-                                <a class="md-name" href="@(trash ? $"/drive/item/{n.Id}" : IndexModel.HrefOf(n))" data-open>
+                                <a class="md-name" href="@(trash ? Where.At($"/drive/item/{n.Id}") : IndexModel.HrefOf(Where, n))" data-open>
                                     <span class="md-ficon md-ficon--@cat">@Ui.Icon(FileTypes.IconOf(cat), null, n.IsFolder ? n.Colour : null)</span>
                                     <span class="md-name__text">@n.Name</span>
                                     @if (n.IsShared) { @Ui.Icon("users", "md-mark") }
@@ -125,9 +124,9 @@
                                     {
                                         @if (Model.OpensInOffice(n))
                                         {
-                                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/office/open/@n.Id" target="_blank" rel="noopener" aria-label="@L["Drive.OpenInOfficeNamed", n.Name]" data-tip="@L["Drive.OpenInOffice"]">@Ui.Icon("external")</a>
+                                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@Where.Prefix/office/open/@n.Id" target="_blank" rel="noopener" aria-label="@L["Drive.OpenInOfficeNamed", n.Name]" data-tip="@L["Drive.OpenInOffice"]">@Ui.Icon("external")</a>
                                         }
-                                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/drive/item/@n.Id/sharing" aria-label="@L["Drive.ShareNamed", n.Name]" data-tip="@L["Drive.Share"]">@Ui.Icon("share")</a>
+                                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@Where.Prefix/drive/item/@n.Id/sharing" aria-label="@L["Drive.ShareNamed", n.Name]" data-tip="@L["Drive.Share"]">@Ui.Icon("share")</a>
                                         <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-row-menu aria-haspopup="menu" aria-label="@L["Drive.MoreNamed", n.Name]" data-tip="@L["Drive.More"]">@Ui.Icon("more-vertical")</button>
                                     }
                                 </div>
@@ -147,11 +146,11 @@
                     <div class="mat-tile md-tile" data-select-item data-node="@n.Id" data-kind="@(n.IsFolder ? "folder" : "file")" data-name="@n.Name" data-category="@cat"
                          data-preview="@(n.IsFolder ? "none" : FileTypes.PreviewOf(n.Name, n.Size))" data-office="@(Model.OpensInOffice(n) ? "1" : null)" data-office-default="@(Model.OpensInOfficeByDefault(n) ? "1" : null)" data-starred="@(n.IsStarred ? "1" : null)"
                          data-text="@(n.IsFolder ? null : FileTypes.IsEditableText(n.Name, n.Size) ? "1" : null)" data-drop-folder="@(n.IsFolder && !trash ? n.Id : null)" draggable="@(trash ? "false" : "true")">
-                        <a class="md-tile__link" href="@(trash ? $"/drive/item/{n.Id}" : IndexModel.HrefOf(n))" data-open>
+                        <a class="md-tile__link" href="@(trash ? Where.At($"/drive/item/{n.Id}") : IndexModel.HrefOf(Where, n))" data-open>
                             <span class="mat-tile__media md-tile__media md-ficon--@cat">
                                 @if (thumb)
                                 {
-                                    <img src="/files/@n.Id/content" alt="" loading="lazy" width="320" height="240" draggable="false" />
+                                    <img src="@Where.Prefix/files/@n.Id/content" alt="" loading="lazy" width="320" height="240" draggable="false" />
                                 }
                                 else
                                 {
@@ -170,7 +169,7 @@
         </div>
     }
 
-    <partial name="_Pager" model="Model.Pager" />
+    <partial name="_DrivePager" model="Model.Pager" />
 
     <div class="mat-actions">
         @if (Model.CanAdd)
@@ -188,5 +187,5 @@
 </div>
 
 @section Scripts {
-    <script type="module" src="~/js/explorer.js" asp-append-version="true"></script>
+    <script type="module" src="~/_content/MatDrive.Web/js/explorer.js" asp-append-version="true"></script>
 }

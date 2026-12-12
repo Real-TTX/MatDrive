@@ -12,7 +12,7 @@ namespace MatDrive.Pages.Admin;
 /// itself; without it an administrator enters the values here (the form posts to MatPlatform, which comes back to this page). A binding that is new here gets its
 /// formats at once; "Check now" fetches them again.
 /// </summary>
-public sealed class ConnectionsModel(AppDbContext db, MatBindings bindings, IHttpClientFactory clients) : AppPageModel
+public sealed class ConnectionsModel(MatDriveDb db, MatDrive.Hosting.IOfficeBindings bindings, IHttpClientFactory clients) : AppPageModel
 {
     public OfficeStatus Office { get; private set; } = new(false, [], null, null);
 
@@ -21,19 +21,19 @@ public sealed class ConnectionsModel(AppDbContext db, MatBindings bindings, IHtt
     public async Task OnGetAsync()
     {
         var ct = HttpContext.RequestAborted;
-        var office = await bindings.GetAsync(OfficeService.Capability, ct);
+        var office = await bindings.GetAsync(ct);
         Office = await OfficeService.StatusAsync(db, office, ct);
         if (Office.Bound && Office.CheckedDate is null)
         {
-            await OfficeService.RefreshAsync(db, clients.CreateClient("office"), office, force: false, ct);
+            await OfficeService.RefreshAsync(db, clients.CreateClient(OfficeService.HttpClientName), office, force: false, ct);
             Office = await OfficeService.StatusAsync(db, office, ct);
         }
     }
 
     public async Task<IActionResult> OnPostCheckAsync()
     {
-        var office = await bindings.GetAsync(OfficeService.Capability, HttpContext.RequestAborted);
-        var check = await OfficeService.CheckAsync(db, clients.CreateClient("office"), office, UserId, HttpContext.RequestAborted);
+        var office = await bindings.GetAsync(HttpContext.RequestAborted);
+        var check = await OfficeService.CheckAsync(db, clients.CreateClient(OfficeService.HttpClientName), office, UserId, HttpContext.RequestAborted);
         if (check.NotAllowed)
         {
             return NotFound();

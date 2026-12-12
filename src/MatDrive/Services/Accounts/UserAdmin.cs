@@ -41,7 +41,7 @@ public static class UserAdmin
         => await db.Users.AnyAsync(u => u.Id == actorId && u.Role == UserRole.Admin && u.IsActive, ct);
 
     /// <summary><c>null</c> = the actor is no administrator.</summary>
-    public static async Task<UserList?> ListAsync(AppDbContext db, long actorId, UserCriteria criteria, CancellationToken ct = default)
+    public static async Task<UserList?> ListAsync(AppDbContext db, MatDriveDb drive, long actorId, UserCriteria criteria, CancellationToken ct = default)
     {
         if (!await IsAdminAsync(db, actorId, ct))
         {
@@ -92,27 +92,30 @@ public static class UserAdmin
             .Select(u => new
             {
                 u.Id, u.DisplayName, u.Email, u.Role, u.IsActive, u.LockoutUntil, u.LastLoginDate, u.CreateDate,
-                UsedBytes = db.Drives.Where(d => d.Kind == DriveKind.Personal && d.OwnerId == u.Id).Sum(d => (long?)d.UsedBytes) ?? 0,
             })
             .ToListAsync(ct);
-        var items = rows.Select(u => new UserRow(u.Id, u.DisplayName, u.Email, u.Role, u.IsActive, u.LockoutUntil > now, u.LastLoginDate, u.CreateDate, u.UsedBytes)).ToList();
+        var ids = rows.Select(u => u.Id).ToList();
+        var used = await drive.Drives.AsNoTracking().Where(d => d.Kind == DriveKind.Personal && d.OwnerId != null && ids.Contains(d.OwnerId.Value))
+            .GroupBy(d => d.OwnerId!.Value).Select(g => new { Id = g.Key, Bytes = g.Sum(d => d.UsedBytes) }).ToDictionaryAsync(x => x.Id, x => x.Bytes, ct);
+        var items = rows.Select(u => new UserRow(u.Id, u.DisplayName, u.Email, u.Role, u.IsActive, u.LockoutUntil > now, u.LastLoginDate, u.CreateDate, used.GetValueOrDefault(u.Id))).ToList();
         return new UserList(items, total, matching);
     }
 
     /// <summary><c>null</c> = no such account, or the actor is no administrator.</summary>
-    public static async Task<UserDetail?> GetAsync(AppDbContext db, long actorId, long id, CancellationToken ct = default)
+    public static async Task<UserDetail?> GetAsync(AppDbContext db, MatDriveDb drive, long actorId, long id, CancellationToken ct = default)
     {
         if (!await IsAdminAsync(db, actorId, ct))
         {
             return null;
         }
 
+        var person = await PeopleService.SettingsOfAsync(drive, id, ct);
         return await db.Users.AsNoTracking().Where(u => u.Id == id)
-            .Select(u => new UserDetail(u.Id, u.DisplayName, u.Email, u.Role, u.IsActive, u.QuotaBytes, u.IdentityQuotaSet, u.IdentityQuotaBytes))
+            .Select(u => new UserDetail(u.Id, u.DisplayName, u.Email, u.Role, u.IsActive, person == null ? null : person.QuotaBytes, person != null && person.FixedQuotaSet, person == null ? null : person.FixedQuotaBytes))
             .FirstOrDefaultAsync(ct);
     }
 
-    public static async Task<(User? Created, List<FieldError> Errors)> CreateAsync(AppDbContext db, AccountService accounts, long actorId, UserInput input, string? timeZone, string? language, CancellationToken ct = default)
+    public static async Task<(User? Created, List<FieldError> Errors)> CreateAsync(AppDbContext db, MatDriveDb drive, AccountService accounts, long actorId, UserInput input, string? timeZone, string? language, CancellationToken ct = default)
     {
         if (!await IsAdminAsync(db, actorId, ct))
         {
@@ -126,12 +129,12 @@ public static class UserAdmin
         }
 
         created.IsActive = input.IsActive;
-        created.QuotaBytes = input.QuotaBytes is >= 0 ? input.QuotaBytes : null;
         await db.SaveChangesAsync(ct);
+        await PeopleService.ChangeAsync(drive, PersonOf(created), p => p.QuotaBytes = input.QuotaBytes is >= 0 ? input.QuotaBytes : null, ct);
         return (created, []);
     }
 
-    public static async Task<UserSaved> UpdateAsync(AppDbContext db, PasswordService passwords, long actorId, long id, UserInput input, CancellationToken ct = default)
+    public static async Task<UserSaved> UpdateAsync(AppDbContext db, MatDriveDb drive, PasswordService passwords, long actorId, long id, UserInput input, CancellationToken ct = default)
     {
         if (!await IsAdminAsync(db, actorId, ct))
         {
@@ -179,7 +182,6 @@ public static class UserAdmin
         user.Email = email;
         user.Role = Enum.IsDefined(input.Role) ? input.Role : UserRole.User;
         user.IsActive = input.IsActive;
-        user.QuotaBytes = input.QuotaBytes is >= 0 ? input.QuotaBytes : null;
         var newPassword = !string.IsNullOrEmpty(input.Password);
         if (newPassword)
         {
@@ -189,6 +191,7 @@ public static class UserAdmin
         }
 
         await db.SaveChangesAsync(ct);
+        await PeopleService.ChangeAsync(drive, PersonOf(user), p => p.QuotaBytes = input.QuotaBytes is >= 0 ? input.QuotaBytes : null, ct);
         return new UserSaved([], EndSessions: !input.IsActive || newPassword);
     }
 
@@ -219,4 +222,7 @@ public static class UserAdmin
     private static async Task<bool> IsLastAdminAsync(AppDbContext db, long id, CancellationToken ct)
         => await db.Users.AnyAsync(u => u.Id == id && u.Role == UserRole.Admin && u.IsActive, ct)
            && !await db.Users.AnyAsync(u => u.Id != id && u.Role == UserRole.Admin && u.IsActive, ct);
+
+    /// <summary>The account as the product sees the person (its name, address and role are copied into MatDrive's people).</summary>
+    public static Hosting.DrivePerson PersonOf(User user) => new(user.Id, user.DisplayName, user.Email, user.IsActive, user.Role == UserRole.Admin);
 }

@@ -5,12 +5,12 @@
     ViewData["PageSub"] = L["Activity.Item.Sub"].Value;
 }
 
-<partial name="_ItemTabs" model="Model" />
+<partial name="_DriveItemTabs" model="Model" />
 
 <div class="mat-list">
     @if (Model.Items.Count == 0)
     {
-        <partial name="_Empty" model="@(new EmptyStateModel("activity", L["Activity.Empty"].Value, L["Activity.EmptyText"].Value, true))" />
+        <partial name="_DriveEmpty" model="@(new EmptyStateModel("activity", L["Activity.Empty"].Value, L["Activity.EmptyText"].Value, true))" />
     }
     else
     {

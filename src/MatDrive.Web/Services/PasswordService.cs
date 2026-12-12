@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using MatDrive.Data;
 using MatDrive.Localization;
 using Microsoft.AspNetCore.Identity;
 
@@ -10,9 +9,9 @@ public sealed class PasswordService
 {
     public const int MinLength = 10;
 
-    private static readonly string DummyHash = new PasswordHasher<User>().HashPassword(null!, Convert.ToHexString(RandomNumberGenerator.GetBytes(16)));
+    private static readonly string DummyHash = new PasswordHasher<object>().HashPassword(null!, Convert.ToHexString(RandomNumberGenerator.GetBytes(16)));
 
-    private readonly PasswordHasher<User> _hasher = new();
+    private readonly PasswordHasher<object> _hasher = new();
 
     public string Hash(string password) => _hasher.HashPassword(null!, password);
 

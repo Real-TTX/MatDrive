@@ -23,7 +23,7 @@ public sealed record DriveUsage(long Used, long? Quota)
 public static class DriveService
 {
     /// <summary>The personal drive of a person; made when it does not exist yet.</summary>
-    public static async Task<Drive> MyDriveAsync(AppDbContext db, long userId, CancellationToken ct = default)
+    public static async Task<Drive> MyDriveAsync(MatDriveDb db, long userId, CancellationToken ct = default)
     {
         var drive = await db.Drives.FirstOrDefaultAsync(d => d.Kind == DriveKind.Personal && d.OwnerId == userId, ct);
         if (drive is not null)
@@ -38,7 +38,7 @@ public static class DriveService
     }
 
     /// <summary>The shared drives of a person (or every shared drive for an administrator who asks for <paramref name="all"/>).</summary>
-    public static async Task<IReadOnlyList<DriveRow>> SharedDrivesAsync(AppDbContext db, long userId, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<DriveRow>> SharedDrivesAsync(MatDriveDb db, long userId, CancellationToken ct = default)
     {
         var rows = await db.Drives.AsNoTracking()
             .Where(d => d.Kind == DriveKind.Shared && d.Members.Any(m => m.UserId == userId))
@@ -48,7 +48,7 @@ public static class DriveService
             .Select(r => new DriveRow(r.Id, r.Kind, r.Name, r.Colour, r.Description, r.Role, r.Members, r.UsedBytes, r.QuotaBytes, r.CreateDate)).ToList();
     }
 
-    public static async Task<Outcome<Drive>> CreateSharedAsync(AppDbContext db, long userId, DriveInput input, CancellationToken ct = default)
+    public static async Task<Outcome<Drive>> CreateSharedAsync(MatDriveDb db, long userId, DriveInput input, CancellationToken ct = default)
     {
         var error = Check(input);
         if (error is not null)
@@ -64,7 +64,7 @@ public static class DriveService
         return Outcome<Drive>.Success(drive);
     }
 
-    public static async Task<Outcome<bool>> UpdateSharedAsync(AppDbContext db, long userId, long driveId, DriveInput input, CancellationToken ct = default)
+    public static async Task<Outcome<bool>> UpdateSharedAsync(MatDriveDb db, long userId, long driveId, DriveInput input, CancellationToken ct = default)
     {
         if (await DriveAccess.FindDriveAsync(db, userId, driveId, AccessRole.Manager, ct) is not { Drive.Kind: DriveKind.Shared })
         {
@@ -86,7 +86,7 @@ public static class DriveService
     }
 
     /// <summary>Deletes a shared drive with everything in it (managers; the drive must be empty unless <paramref name="withContent"/>).</summary>
-    public static async Task<Outcome<IReadOnlyList<Guid>>> DeleteSharedAsync(AppDbContext db, long userId, long driveId, CancellationToken ct = default)
+    public static async Task<Outcome<IReadOnlyList<Guid>>> DeleteSharedAsync(MatDriveDb db, long userId, long driveId, CancellationToken ct = default)
     {
         if (await DriveAccess.FindDriveAsync(db, userId, driveId, AccessRole.Manager, ct) is not { Drive.Kind: DriveKind.Shared } found)
         {
@@ -101,18 +101,18 @@ public static class DriveService
         return Outcome<IReadOnlyList<Guid>>.Success(blobs);
     }
 
-    public static async Task<IReadOnlyList<DriveMemberRow>?> MembersAsync(AppDbContext db, long userId, long driveId, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<DriveMemberRow>?> MembersAsync(MatDriveDb db, long userId, long driveId, CancellationToken ct = default)
     {
         if (await DriveAccess.FindDriveAsync(db, userId, driveId, ct: ct) is not { Drive.Kind: DriveKind.Shared })
         {
             return null;
         }
 
-        var rows = await db.DriveMembers.AsNoTracking().Where(m => m.DriveId == driveId).Select(m => new { m.UserId, m.User!.DisplayName, m.User.Email, m.Role }).ToListAsync(ct);
+        var rows = await db.DriveMembers.AsNoTracking().Where(m => m.DriveId == driveId).Select(m => new { m.UserId, m.Person!.DisplayName, m.Person.Email, m.Role }).ToListAsync(ct);
         return rows.OrderByDescending(r => r.Role).ThenBy(r => r.DisplayName, StringComparer.CurrentCultureIgnoreCase).Select(r => new DriveMemberRow(r.UserId, r.DisplayName, r.Email, r.Role)).ToList();
     }
 
-    public static async Task<Outcome<DriveMemberRow>> AddMemberAsync(AppDbContext db, long userId, long driveId, string email, AccessRole role, CancellationToken ct = default)
+    public static async Task<Outcome<DriveMemberRow>> AddMemberAsync(MatDriveDb db, long userId, long driveId, string email, AccessRole role, CancellationToken ct = default)
     {
         if (await DriveAccess.FindDriveAsync(db, userId, driveId, AccessRole.Manager, ct) is not { Drive.Kind: DriveKind.Shared })
         {
@@ -124,8 +124,8 @@ public static class DriveService
             return Outcome<DriveMemberRow>.Fail(Text.T("Members.RoleInvalid"));
         }
 
-        var address = AccountService.Normalize(email);
-        var person = await db.Users.AsNoTracking().Where(u => u.Email == address && u.IsActive).Select(u => new { u.Id, u.DisplayName, u.Email }).FirstOrDefaultAsync(ct);
+        var address = (email ?? string.Empty).Trim().ToLowerInvariant();
+        var person = await db.People.AsNoTracking().Where(u => u.Email == address && u.IsActive).Select(u => new { u.Id, u.DisplayName, u.Email }).FirstOrDefaultAsync(ct);
         if (person is null)
         {
             return Outcome<DriveMemberRow>.Fail(Text.T("Members.NoAccount"));
@@ -143,7 +143,7 @@ public static class DriveService
     }
 
     /// <summary>Changes the role of a member; the last manager stays a manager.</summary>
-    public static async Task<Outcome<bool>> SetMemberRoleAsync(AppDbContext db, long userId, long driveId, long memberId, AccessRole role, CancellationToken ct = default)
+    public static async Task<Outcome<bool>> SetMemberRoleAsync(MatDriveDb db, long userId, long driveId, long memberId, AccessRole role, CancellationToken ct = default)
     {
         if (await DriveAccess.FindDriveAsync(db, userId, driveId, AccessRole.Manager, ct) is not { Drive.Kind: DriveKind.Shared } || role is not (AccessRole.Viewer or AccessRole.Editor or AccessRole.Manager))
         {
@@ -167,7 +167,7 @@ public static class DriveService
     }
 
     /// <summary>Takes a member out (a manager, or the member leaves); the last manager cannot go.</summary>
-    public static async Task<Outcome<bool>> RemoveMemberAsync(AppDbContext db, long userId, long driveId, long memberId, CancellationToken ct = default)
+    public static async Task<Outcome<bool>> RemoveMemberAsync(MatDriveDb db, long userId, long driveId, long memberId, CancellationToken ct = default)
     {
         var minimum = memberId == userId ? AccessRole.Viewer : AccessRole.Manager;
         if (await DriveAccess.FindDriveAsync(db, userId, driveId, minimum, ct) is not { Drive.Kind: DriveKind.Shared })
@@ -192,19 +192,19 @@ public static class DriveService
     }
 
     /// <summary>
-    /// The space a drive uses and may use. A personal drive: what MatIdentity set for its person (null = no limit, 0 = none), else the person's own quota, else the default
+    /// The space a drive uses and may use. A personal drive: what the host fixed for its person (MatIdentity in the standalone MatDrive) (null = no limit, 0 = none), else the person's own quota, else the default
     /// of the installation (0 = no limit for both).
     /// </summary>
-    public static async Task<DriveUsage> UsageAsync(AppDbContext db, Drive drive, CancellationToken ct = default)
+    public static async Task<DriveUsage> UsageAsync(MatDriveDb db, Drive drive, CancellationToken ct = default)
     {
         long? quota = drive.QuotaBytes;
         if (drive.Kind == DriveKind.Personal && drive.OwnerId is { } owner)
         {
-            var person = await db.Users.AsNoTracking().Where(u => u.Id == owner)
-                .Select(u => new { u.QuotaBytes, u.IdentityQuotaSet, u.IdentityQuotaBytes }).FirstOrDefaultAsync(ct);
-            if (person is { IdentityQuotaSet: true })
+            var person = await db.People.AsNoTracking().Where(u => u.Id == owner)
+                .Select(u => new { u.QuotaBytes, u.FixedQuotaSet, u.FixedQuotaBytes }).FirstOrDefaultAsync(ct);
+            if (person is { FixedQuotaSet: true })
             {
-                return new DriveUsage(drive.UsedBytes, person.IdentityQuotaBytes);
+                return new DriveUsage(drive.UsedBytes, person.FixedQuotaBytes);
             }
 
             quota = person?.QuotaBytes ?? await DefaultQuotaAsync(db, ct);
@@ -213,10 +213,10 @@ public static class DriveService
         return new DriveUsage(drive.UsedBytes, quota is > 0 ? quota : null);
     }
 
-    /// <summary>The space of a person's "My Drive" by MatDrive's own setting (their quota, else the default; 0 = no limit as null), and what it uses; null for an unknown subject.</summary>
-    public static async Task<(long Used, long? Limit)?> PersonalUsageAsync(AppDbContext db, string subject, CancellationToken ct = default)
+    /// <summary>The space of a person's "My Drive" by MatDrive's own setting (their quota, else the default; 0 = no limit as null), and what it uses; null for a person MatDrive never met.</summary>
+    public static async Task<(long Used, long? Limit)?> PersonalUsageAsync(MatDriveDb db, long personId, CancellationToken ct = default)
     {
-        var person = await db.Users.AsNoTracking().Where(u => u.ExternalSubject == subject).Select(u => new { u.Id, u.QuotaBytes }).FirstOrDefaultAsync(ct);
+        var person = await db.People.AsNoTracking().Where(u => u.Id == personId).Select(u => new { u.Id, u.QuotaBytes }).FirstOrDefaultAsync(ct);
         if (person is null)
         {
             return null;
@@ -227,15 +227,15 @@ public static class DriveService
         return (used, limit > 0 ? limit : null);
     }
 
-    private static async Task<long> DefaultQuotaAsync(AppDbContext db, CancellationToken ct)
-        => await db.SystemSettings.AsNoTracking().Where(s => s.Id == 1).Select(s => (long?)s.DefaultQuotaBytes).FirstOrDefaultAsync(ct) ?? new SystemSetting().DefaultQuotaBytes;
+    private static async Task<long> DefaultQuotaAsync(MatDriveDb db, CancellationToken ct)
+        => await db.Settings.AsNoTracking().Where(s => s.Id == 1).Select(s => (long?)s.DefaultQuotaBytes).FirstOrDefaultAsync(ct) ?? new DriveSetting().DefaultQuotaBytes;
 
     /// <summary>Changes the used space of a drive by <paramref name="delta"/> bytes (in the database, so two uploads never lose a number).</summary>
-    public static Task AddUsedAsync(AppDbContext db, long driveId, long delta, CancellationToken ct = default)
+    public static Task AddUsedAsync(MatDriveDb db, long driveId, long delta, CancellationToken ct = default)
         => delta == 0 ? Task.CompletedTask : db.Drives.Where(d => d.Id == driveId).ExecuteUpdateAsync(s => s.SetProperty(d => d.UsedBytes, d => d.UsedBytes + delta), ct);
 
     /// <summary>Counts the used space of every drive again (the housekeeping).</summary>
-    public static async Task RecountAsync(AppDbContext db, CancellationToken ct = default)
+    public static async Task RecountAsync(MatDriveDb db, CancellationToken ct = default)
     {
         var sums = await db.NodeVersions.Join(db.Nodes.IgnoreQueryFilters(), v => v.NodeId, n => n.Id, (v, n) => new { n.DriveId, v.Size })
             .GroupBy(x => x.DriveId).Select(g => new { DriveId = g.Key, Used = g.Sum(x => x.Size) }).ToListAsync(ct);

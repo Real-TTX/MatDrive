@@ -5,9 +5,9 @@ using MatDrive.Services.Office;
 namespace MatDrive.Pages.Drive.Item;
 
 /// <summary>What every tab of an item needs: the item with the role of the person, its path and the crumbs of the page.</summary>
-public abstract class ItemPageModel(AppDbContext db) : AppPageModel
+public abstract class ItemPageModel(MatDriveDb db) : AppPageModel
 {
-    protected AppDbContext Db => db;
+    protected MatDriveDb Db => db;
 
     public long Id { get; protected set; }
 
@@ -24,9 +24,9 @@ public abstract class ItemPageModel(AppDbContext db) : AppPageModel
     public bool OpensInOffice { get; protected set; }
 
     /// <summary>Where the item lies: its folder, else the top of its drive.</summary>
-    public string FolderUrl => Node.ParentId is { } p && Path.Count > 1 ? $"/drive/folder/{p}"
-        : Access.Drive.Kind == DriveKind.Shared && Access.Role >= AccessRole.Viewer ? $"/drive/shared-drive/{Access.Drive.Id}"
-        : Access.Drive.OwnerId == Me.Id ? "/drive" : "/drive/shared";
+    public string FolderUrl => Node.ParentId is { } p && Path.Count > 1 ? Where.At($"/drive/folder/{p}")
+        : Access.Drive.Kind == DriveKind.Shared && Access.Role >= AccessRole.Viewer ? Where.At($"/drive/shared-drive/{Access.Drive.Id}")
+        : Access.Drive.OwnerId == Me.Id ? Where.At("/drive") : Where.At("/drive/shared");
 
     public string Zone => Me.TimeZone;
 
@@ -43,14 +43,14 @@ public abstract class ItemPageModel(AppDbContext db) : AppPageModel
         Access = access;
         Path = await NodeService.PathAsync(db, Actor.Of(UserId), access.Node, HttpContext.RequestAborted);
         OpensInOffice = access.Node.Kind == NodeKind.File
-            && OfficeService.FormatOf(await OfficeService.ActiveKindsAsync(db, HttpContext.RequestServices.GetRequiredService<MatPlatform.MatBindings>()), access.Node.Name) is not null;
+            && OfficeService.FormatOf(await OfficeService.ActiveKindsAsync(db, HttpContext.RequestServices.GetRequiredService<Hosting.IOfficeBindings>()), access.Node.Name) is not null;
         ViewData["Title"] = access.Node.Name;
         var crumbs = new List<(string, string?)>
         {
-            access.Drive.Kind == DriveKind.Shared ? (access.Drive.Name, $"/drive/shared-drive/{access.Drive.Id}")
-                : access.Drive.OwnerId == UserId ? (Localization.Text.T("Drive.My"), "/drive") : (Localization.Text.T("Drive.SharedWithMe"), "/drive/shared"),
+            access.Drive.Kind == DriveKind.Shared ? (access.Drive.Name, Where.At($"/drive/shared-drive/{access.Drive.Id}"))
+                : access.Drive.OwnerId == UserId ? (Localization.Text.T("Drive.My"), Where.At("/drive")) : (Localization.Text.T("Drive.SharedWithMe"), Where.At("/drive/shared")),
         };
-        crumbs.AddRange(Path.Select(c => (c.Name, (string?)(c.Id == id ? null : $"/drive/folder/{c.Id}"))));
+        crumbs.AddRange(Path.Select(c => (c.Name, (string?)(c.Id == id ? null : Where.At($"/drive/folder/{c.Id}")))));
         ViewData["Crumbs"] = crumbs;
         ViewData["NavKey"] = access.Drive.Kind == DriveKind.Shared ? "drive-" + access.Drive.Id : access.Drive.OwnerId == UserId ? "my" : "shared";
         return true;

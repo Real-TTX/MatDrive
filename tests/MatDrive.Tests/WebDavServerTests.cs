@@ -38,7 +38,20 @@ public sealed class WebDavServer : IAsyncLifetime
     public CommandCounter Commands { get; } = new();
 
     /// <summary>A context of the test (not the one of the app) to prepare and check the data.</summary>
-    public AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_connection).Options);
+    public AppDbContext NewDb()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>();
+        AppDbContext.Use(options, _connection);
+        return new AppDbContext(options.Options);
+    }
+
+    /// <summary>The product's database (drives, files … in the schema matdrive).</summary>
+    public MatDriveDb NewDrive()
+    {
+        var options = new DbContextOptionsBuilder<MatDriveDb>();
+        MatDriveDb.Use(options, _connection);
+        return new MatDriveDb(options.Options);
+    }
 
     public async Task InitializeAsync()
     {
@@ -48,7 +61,7 @@ public sealed class WebDavServer : IAsyncLifetime
         }
 
         _database = await TestDatabase.CreateAsync();
-        _connection = _database.Db.Database.GetConnectionString()!;
+        _connection = _database.Connection;
         Directory.CreateDirectory(DataDirectory);
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
         {
@@ -56,7 +69,7 @@ public sealed class WebDavServer : IAsyncLifetime
             web.UseSetting("ConnectionStrings:Default", _connection);
             web.UseSetting("DataDirectory", DataDirectory);
             web.UseSetting("Logging:LogLevel:Default", "Warning");
-            web.ConfigureTestServices(services => services.ConfigureDbContext<AppDbContext>((_, options) => options.AddInterceptors(Commands)));
+            web.ConfigureTestServices(services => services.ConfigureDbContext<MatDriveDb>((_, options) => options.AddInterceptors(Commands)));
         });
         Client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
     }
@@ -169,26 +182,26 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
         var passwords = new PasswordService();
         var ada = await t.AddUserAsync("Ada");
         ada.PasswordHash = passwords.Hash("Start12345");
-        await t.Db.SaveChangesAsync();
-        var appPassword = (await AppPasswords.CreateAsync(t.Db, ada.Id, "WebDAV")).Value!;
+        await t.Accounts.SaveChangesAsync();
+        var appPassword = (await AppPasswords.CreateAsync(t.Accounts, ada.Id, "WebDAV")).Value!;
         var auth = new DavAuthenticator(new MemoryCache(new MemoryCacheOptions()), passwords);
         static string Basic(string password) => "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("Ada@Example.com:" + password));
 
-        Assert.Equal(DavSignIn.Missing, (await auth.SignInAsync(t.Db, null, "10.0.0.1")).Result);
-        Assert.Equal(DavSignIn.Ok, (await auth.SignInAsync(t.Db, Basic("Start12345"), "10.0.0.1")).Result); // the password of a local account works too
+        Assert.Equal(DavSignIn.Missing, (await auth.SignInAsync(t.Accounts, null, "10.0.0.1")).Result);
+        Assert.Equal(DavSignIn.Ok, (await auth.SignInAsync(t.Accounts, Basic("Start12345"), "10.0.0.1")).Result); // the password of a local account works too
         for (var i = 0; i < DavAuthenticator.FailuresPerMinute; i++)
         {
-            Assert.Equal(DavSignIn.Failed, (await auth.SignInAsync(t.Db, Basic("wrong-" + i), "10.0.0.1")).Result);
+            Assert.Equal(DavSignIn.Failed, (await auth.SignInAsync(t.Accounts, Basic("wrong-" + i), "10.0.0.1")).Result);
         }
 
-        Assert.Equal(DavSignIn.Throttled, (await auth.SignInAsync(t.Db, Basic(appPassword), "10.0.0.1")).Result);
-        var (result, user) = await auth.SignInAsync(t.Db, Basic(appPassword), "10.0.0.2");
+        Assert.Equal(DavSignIn.Throttled, (await auth.SignInAsync(t.Accounts, Basic(appPassword), "10.0.0.1")).Result);
+        var (result, user) = await auth.SignInAsync(t.Accounts, Basic(appPassword), "10.0.0.2");
         Assert.Equal(DavSignIn.Ok, result);
         Assert.Equal(ada.Id, user!.Id);
 
         // remembered for a while: the database is not asked again (the hash of PBKDF2 is not computed on every request)
-        await t.Db.AppPasswords.ExecuteDeleteAsync();
-        Assert.Equal(DavSignIn.Ok, (await auth.SignInAsync(t.Db, Basic(appPassword), "10.0.0.1")).Result);
+        await t.Accounts.AppPasswords.ExecuteDeleteAsync();
+        Assert.Equal(DavSignIn.Ok, (await auth.SignInAsync(t.Accounts, Basic(appPassword), "10.0.0.1")).Result);
     }
 
     [DbFact]
@@ -333,7 +346,7 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
         Assert.Equal(HttpStatusCode.NoContent, await CopyAsync(ada, "/dav/My%20Drive/b.txt", "/dav/My%20Drive/c.txt", ("Overwrite", "T")));
         Assert.Equal("A", await GetTextAsync(ada, "/dav/My%20Drive/c.txt"));
         Assert.Equal("A", await GetTextAsync(ada, "/dav/My%20Drive/b.txt"));
-        await using (var db = server.NewDb())
+        await using (var db = server.NewDrive())
         {
             Assert.True(await db.Nodes.AnyAsync(n => n.OwnerId == ada.Id && n.Name == "c.txt" && n.TrashedDate != null));
         }
@@ -372,7 +385,7 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(ada, "DELETE", "/dav/My%20Drive/Old"));
         Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(ada, "DELETE", "/dav/My%20Drive/"));
 
-        await using var db = server.NewDb();
+        await using var db = server.NewDrive();
         var old = await db.Nodes.SingleAsync(n => n.OwnerId == ada.Id && n.Name == "Old");
         Assert.NotNull(old.TrashedDate);
         Assert.True(await db.Nodes.Where(n => n.OwnerId == ada.Id && n.Name == "b.txt").AllAsync(n => n.InTrash));
@@ -410,7 +423,7 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(carol, "GET", team + "plan.txt"));
 
         // a folder shared with Carol as an editor lies in "Shared with me", and she may write in it
-        await using (var db = server.NewDb())
+        await using (var db = server.NewDrive())
         {
             var folder = await db.Nodes.SingleAsync(n => n.DriveId == driveId && n.Name == "Shared");
             Assert.True((await ShareService.AddAsync(db, Actor.Of(ada.Id), folder.Id, carol.Email, AccessRole.Editor)).Ok);
@@ -440,7 +453,7 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
         Assert.Equal(HttpStatusCode.Created, await MoveAsync(ada, "/dav/My%20Drive/plan.txt", team + "plan.txt"));
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(ada, "GET", "/dav/My%20Drive/plan.txt"));
         Assert.Equal("0123456789", await GetTextAsync(bob, team + "plan.txt"));
-        await using (var db = server.NewDb())
+        await using (var db = server.NewDrive())
         {
             Assert.Equal(10, await db.Drives.Where(d => d.Id == driveId).Select(d => d.UsedBytes).SingleAsync());
             Assert.Equal(0, await db.Drives.Where(d => d.OwnerId == ada.Id).Select(d => d.UsedBytes).SingleAsync());
@@ -467,9 +480,9 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(ada, "GET", "/dav/My%20Drive/big.txt"));
         Assert.Equal(new string('s', 60), await GetTextAsync(ada, "/dav/My%20Drive/small.txt"));
 
-        await using (var db = server.NewDb())
+        await using (var db = server.NewDrive())
         {
-            var settings = await SettingsStore.LoadAsync(db);
+            var settings = await DriveSettings.LoadAsync(db);
             settings.MaxUploadBytes = 10;
             await db.SaveChangesAsync();
         }
@@ -483,8 +496,8 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
         }
         finally
         {
-            await using var db = server.NewDb();
-            await db.SystemSettings.Where(s => s.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(x => x.MaxUploadBytes, 0L));
+            await using var db = server.NewDrive();
+            await db.Settings.Where(s => s.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(x => x.MaxUploadBytes, 0L));
         }
     }
 
@@ -614,7 +627,7 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
     {
         var ada = await PersonAsync("Ada");
         Assert.Equal(HttpStatusCode.Created, await StatusAsync(ada, "MKCOL", "/dav/My%20Drive/Many"));
-        await using (var db = server.NewDb())
+        await using (var db = server.NewDrive())
         {
             var folder = await db.Nodes.SingleAsync(n => n.OwnerId == ada.Id && n.Name == "Many");
             var now = DateTime.UtcNow;
@@ -652,10 +665,12 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
     private async Task<Person> PersonAsync(string name, long? quota = null)
     {
         await using var db = server.NewDb();
-        var user = new User { Email = $"{name.ToLowerInvariant()}.{Guid.NewGuid():N}@example.com", DisplayName = name, PasswordHash = string.Empty, QuotaBytes = quota };
+        var user = new User { Email = $"{name.ToLowerInvariant()}.{Guid.NewGuid():N}@example.com", DisplayName = name, PasswordHash = string.Empty };
         db.Users.Add(user);
         await db.SaveChangesAsync();
         var password = await AppPasswords.CreateAsync(db, user.Id, "WebDAV");
+        await using var drive = server.NewDrive();
+        await PeopleService.ChangeAsync(drive, UserAdmin.PersonOf(user), p => p.QuotaBytes = quota);
         return new Person(user.Id, user.Email, password.Value!);
     }
 
@@ -663,7 +678,7 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
     private async Task<(long DriveId, string Href)> SharedDriveAsync(Person manager, string name, params (Person Person, AccessRole Role)[] members)
     {
         var unique = $"{name} {manager.Id}";
-        await using var db = server.NewDb();
+        await using var db = server.NewDrive();
         var drive = (await DriveService.CreateSharedAsync(db, manager.Id, new DriveInput(unique, null, null))).Value!;
         foreach (var (person, role) in members)
         {
@@ -723,20 +738,20 @@ public sealed class WebDavServerTests(WebDavServer server) : IClassFixture<WebDa
 
     private async Task<long> NodeIdAsync(Person owner, string name)
     {
-        await using var db = server.NewDb();
+        await using var db = server.NewDrive();
         return await db.Nodes.Where(n => n.OwnerId == owner.Id && n.Name == name && !n.InTrash).Select(n => n.Id).SingleAsync();
     }
 
     private async Task<int> VersionCountAsync(long nodeId)
     {
-        await using var db = server.NewDb();
+        await using var db = server.NewDrive();
         return await db.NodeVersions.CountAsync(v => v.NodeId == nodeId);
     }
 
     /// <summary>Makes the versions of a file an hour older (the next save is a new version, not a correction of the last one).</summary>
     private async Task AgeVersionsAsync(long nodeId)
     {
-        await using var db = server.NewDb();
+        await using var db = server.NewDrive();
         await db.NodeVersions.Where(v => v.NodeId == nodeId).ExecuteUpdateAsync(s => s.SetProperty(v => v.CreateDate, v => v.CreateDate.AddHours(-1)));
     }
 

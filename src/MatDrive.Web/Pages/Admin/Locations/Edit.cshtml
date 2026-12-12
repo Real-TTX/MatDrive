@@ -5,19 +5,19 @@
     ViewData["Title"] = Model.Title;
     ViewData["Tab"] = "general";
     ViewData["Width"] = "narrow";
-    ViewData["Crumbs"] = new List<(string, string?)> { (L["Admin.Title"].Value, null), (L["Locations.Title"].Value, "/Admin/Locations"), (Model.IsNew ? L["Common.New"].Value : Model.Title, null) };
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Admin.Title"].Value, null), (L["Locations.Title"].Value, Where.At("/Admin/Locations")), (Model.IsNew ? L["Common.New"].Value : Model.Title, null) };
     var secretHint = Model.HasPassword ? L["Locations.Field.Password.Stored"].Value : L["Locations.Field.Password.Hint"].Value;
     var status = Model.Status;
 }
 @section Head {
-    <link rel="stylesheet" href="~/css/locations.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/_content/MatDrive.Web/css/locations.css" asp-append-version="true" />
 }
 
 <partial name="_LocationTabs" model="Model.Id" />
 
 @* the address of the form names the page itself: after "Test connection" the address of the page carries ?handler=Test, and Save must not go there *@
-<form class="mat-form" method="post" asp-page="/Admin/Locations/Edit" asp-route-id="@Model.Id" novalidate>
-    <partial name="_FormSummary" model="ViewData.ModelState" />
+<form class="mat-form" method="post" asp-page="@Where.Prefix/Admin/Locations/Edit" asp-route-id="@Model.Id" novalidate>
+    <partial name="_DriveFormSummary" model="ViewData.ModelState" />
 
     @if (!Model.IsNew)
     {
@@ -136,7 +136,7 @@
         <div class="mat-alert mat-alert--danger" role="alert">@Ui.Icon("x-circle")<div class="mat-alert__body"><strong>@L["Locations.Test.Failed"]</strong> <span>@testError</span></div></div>
     }
 
-    <md-buttons save="@L[Model.IsNew ? "Locations.Create" : "Common.Save"]" back="/Admin/Locations" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Locations.Delete"]"
+    <md-buttons save="@L[Model.IsNew ? "Locations.Create" : "Common.Save"]" back="@Where.Prefix/Admin/Locations" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Locations.Delete"]"
                 delete-confirm="@L["Locations.DeleteConfirm", Model.Title]">
         <button type="submit" class="mat-btn mat-btn--secondary md-btn-collapse" formaction="@Model.HandlerUrl("Test")" formnovalidate aria-label="@L["Locations.Test"]" data-tip="@L["Locations.Test"]">@Ui.Icon("plug")<span>@L["Locations.Test"]</span></button>
     </md-buttons>

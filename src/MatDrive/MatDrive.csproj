@@ -9,18 +9,21 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="FluentFTP" Version="54.2.0" />
     <PackageReference Include="MailKit" Version="4.*" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.13" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.13" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.*" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.*" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.*" />
-    <PackageReference Include="SMBLibrary" Version="1.5.7.1" />
-    <PackageReference Include="SSH.NET" Version="2026.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.*">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+  </ItemGroup>
+
+  <!-- The product (MatDesign docs/PRODUCT-MODULES.md): data, business layer, pages, API, texts and scripts; this project is its standalone shell (accounts, sign-in,
+       administration, MatPlatform, the layout). -->
+  <ItemGroup>
+    <ProjectReference Include="..\MatDrive.Web\MatDrive.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>

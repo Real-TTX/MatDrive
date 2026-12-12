@@ -1,6 +1,6 @@
 using MatDrive.Data;
 using MatDrive.Localization;
-using MatPlatform;
+using MatDrive.Hosting;
 
 namespace MatDrive.Services.Office;
 
@@ -9,7 +9,7 @@ namespace MatDrive.Services.Office;
 /// (<see cref="OfficeService.NeedsRefresh"/>: a new binding, older than six hours, or a failure five minutes ago) and fetches them only then.
 /// So a binding that Mattiverse set before a restart, or one an administrator entered by hand, is used without a click.
 /// </summary>
-public sealed class OfficeMonitor(IServiceScopeFactory scopes, MatBindings bindings, IHttpClientFactory clients, ILogger<OfficeMonitor> logger) : BackgroundService
+public sealed class OfficeMonitor(IServiceScopeFactory scopes, IHttpClientFactory clients, ILogger<OfficeMonitor> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -39,20 +39,20 @@ public sealed class OfficeMonitor(IServiceScopeFactory scopes, MatBindings bindi
     /// <summary>Fetches the formats when they are due; nothing while <c>office.edit</c> is not bound.</summary>
     public async Task RunOnceAsync(CancellationToken ct)
     {
-        var office = await bindings.GetAsync(OfficeService.Capability, ct);
+        using var scope = scopes.CreateScope();
+        var office = await scope.ServiceProvider.GetRequiredService<IOfficeBindings>().GetAsync(ct);
         if (!office.IsBound)
         {
             return;
         }
 
-        using var scope = scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        if (!OfficeService.NeedsRefresh(await SettingsStore.LoadAsync(db, ct), office, DateTime.UtcNow))
+        var db = scope.ServiceProvider.GetRequiredService<MatDriveDb>();
+        if (!OfficeService.NeedsRefresh(await DriveSettings.LoadAsync(db, ct), office, DateTime.UtcNow))
         {
             return;
         }
 
-        await OfficeService.RefreshAsync(db, clients.CreateClient("office"), office, force: true, ct);
+        await OfficeService.RefreshAsync(db, clients.CreateClient(OfficeService.HttpClientName), office, force: true, ct);
         var status = await OfficeService.StatusAsync(db, office, ct);
         if (status.Problem is { } problem)
         {

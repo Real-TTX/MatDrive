@@ -38,7 +38,7 @@ public static class FileService
     public const long MaxTextEdit = 5 * 1024 * 1024;
 
     /// <summary>Is there room for <paramref name="bytes"/> more in a drive (its quota)?</summary>
-    public static async Task<bool> HasRoomAsync(AppDbContext db, long driveId, long bytes, CancellationToken ct = default)
+    public static async Task<bool> HasRoomAsync(MatDriveDb db, long driveId, long bytes, CancellationToken ct = default)
     {
         var drive = await db.Drives.AsNoTracking().FirstOrDefaultAsync(d => d.Id == driveId, ct);
         if (drive is null)
@@ -51,14 +51,14 @@ public static class FileService
     }
 
     /// <summary>The largest upload of the installation (0 = no limit).</summary>
-    public static async Task<long> MaxUploadAsync(AppDbContext db, CancellationToken ct = default)
-        => await db.SystemSettings.AsNoTracking().Where(s => s.Id == 1).Select(s => (long?)s.MaxUploadBytes).FirstOrDefaultAsync(ct) ?? 0;
+    public static async Task<long> MaxUploadAsync(MatDriveDb db, CancellationToken ct = default)
+        => await db.Settings.AsNoTracking().Where(s => s.Id == 1).Select(s => (long?)s.MaxUploadBytes).FirstOrDefaultAsync(ct) ?? 0;
 
     /// <summary>
     /// Stores an upload in a folder. <paramref name="relativePath"/> is the path of the file below the folder when a whole folder is uploaded
     /// (<c>holiday/2026/a.jpg</c>: the folders are made as needed); otherwise the file name.
     /// </summary>
-    public static async Task<Outcome<Node>> UploadAsync(AppDbContext db, BlobStore store, Actor actor, long driveId, long? parentId, string relativePath, Stream content,
+    public static async Task<Outcome<Node>> UploadAsync(MatDriveDb db, BlobStore store, Actor actor, long driveId, long? parentId, string relativePath, Stream content,
         UploadMode mode = UploadMode.NewVersion, string source = "upload", CancellationToken ct = default)
     {
         var target = await NodeService.TargetAsync(db, actor, driveId, parentId, ct);
@@ -115,7 +115,7 @@ public static class FileService
     }
 
     /// <summary>A folder of a name in a folder: the one that is there, or a new one (also when parallel uploads of one folder ask for it at the same moment).</summary>
-    internal static async Task<Node> EnsureFolderAsync(AppDbContext db, long? userId, long driveId, Node? parent, string name, CancellationToken ct)
+    internal static async Task<Node> EnsureFolderAsync(MatDriveDb db, long? userId, long driveId, Node? parent, string name, CancellationToken ct)
     {
         using var nameLock = await NodeService.LockNameAsync(driveId, parent?.Id, name, ct);
         var existing = await NodeService.FindByNameAsync(db, driveId, parent?.Id, name, ct: ct);
@@ -129,7 +129,7 @@ public static class FileService
     }
 
     /// <summary>Makes a stored blob the new current version of a file.</summary>
-    internal static async Task AddVersionAsync(AppDbContext db, BlobStore store, long? userId, Node node, StoredBlob blob, string source, CancellationToken ct, bool firstVersion = false)
+    internal static async Task AddVersionAsync(MatDriveDb db, BlobStore store, long? userId, Node node, StoredBlob blob, string source, CancellationToken ct, bool firstVersion = false)
     {
         var number = firstVersion ? 1 : (await db.NodeVersions.Where(v => v.NodeId == node.Id).MaxAsync(v => (int?)v.Number, ct) ?? 0) + 1;
         var mime = FileTypes.MimeOf(node.Name);
@@ -142,7 +142,7 @@ public static class FileService
         await DriveService.AddUsedAsync(db, node.DriveId, blob.Size, ct);
     }
 
-    private static async Task SetCurrentAsync(AppDbContext db, BlobStore store, long? userId, Node node, NodeVersion version, CancellationToken ct)
+    private static async Task SetCurrentAsync(MatDriveDb db, BlobStore store, long? userId, Node node, NodeVersion version, CancellationToken ct)
     {
         var tracked = db.Entry(node).State == EntityState.Detached ? await db.Nodes.FirstAsync(n => n.Id == node.Id, ct) : node;
         tracked.CurrentVersionId = version.Id;
@@ -163,7 +163,7 @@ public static class FileService
     /// refuses the write when the file changed meanwhile. <paramref name="coalesce"/>: a save of the same person from the same source within that time replaces
     /// their last version instead of adding one (an editor that saves every few seconds).
     /// </summary>
-    public static async Task<(WriteStatus Status, Node? Node, NodeVersion? Version)> WriteAsync(AppDbContext db, BlobStore store, Actor actor, long nodeId, Stream content,
+    public static async Task<(WriteStatus Status, Node? Node, NodeVersion? Version)> WriteAsync(MatDriveDb db, BlobStore store, Actor actor, long nodeId, Stream content,
         string source, string? ifMatch = null, TimeSpan? coalesce = null, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Editor, track: true, ct: ct);
@@ -222,7 +222,7 @@ public static class FileService
     /// with the node and its first version; <see cref="WriteStatus.Conflict"/> when the name is not allowed or already taken there (a file of that name gets a new
     /// version through <see cref="WriteAsync"/> instead); <see cref="WriteStatus.Denied"/> without the right to add there; or the limits.
     /// </summary>
-    public static async Task<(WriteStatus Status, Node? Node, NodeVersion? Version)> CreateAsync(AppDbContext db, BlobStore store, Actor actor, long driveId, long? parentId,
+    public static async Task<(WriteStatus Status, Node? Node, NodeVersion? Version)> CreateAsync(MatDriveDb db, BlobStore store, Actor actor, long driveId, long? parentId,
         string name, Stream content, string source, CancellationToken ct = default)
     {
         var target = await NodeService.TargetAsync(db, actor, driveId, parentId, ct);
@@ -268,7 +268,7 @@ public static class FileService
     }
 
     /// <summary>A file (or one of its versions) for download or preview. Records the visit of a signed-in person.</summary>
-    public static async Task<FileContent?> OpenAsync(AppDbContext db, BlobStore store, Actor actor, long nodeId, long? versionId = null, CancellationToken ct = default)
+    public static async Task<FileContent?> OpenAsync(MatDriveDb db, BlobStore store, Actor actor, long nodeId, long? versionId = null, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, ct: ct);
         if (access is null || access.Node.Kind != NodeKind.File)
@@ -294,7 +294,7 @@ public static class FileService
 
     // ---- versions ---------------------------------------------------------------------------------------------------------------
 
-    public static async Task<IReadOnlyList<VersionRow>?> VersionsAsync(AppDbContext db, Actor actor, long nodeId, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<VersionRow>?> VersionsAsync(MatDriveDb db, Actor actor, long nodeId, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, ct: ct);
         if (access is null || access.Node.Kind != NodeKind.File)
@@ -305,12 +305,12 @@ public static class FileService
         var current = access.Node.CurrentVersionId;
         return await db.NodeVersions.AsNoTracking().Where(v => v.NodeId == nodeId).OrderByDescending(v => v.Number)
             .Select(v => new VersionRow(v.Id, v.Number, v.Size, v.CreateDate,
-                db.Users.IgnoreQueryFilters().Where(u => u.Id == v.CreateUserId).Select(u => u.DisplayName).FirstOrDefault(), v.Source, v.KeepForever, v.Id == current, v.Comment))
+                db.People.IgnoreQueryFilters().Where(u => u.Id == v.CreateUserId).Select(u => u.DisplayName).FirstOrDefault(), v.Source, v.KeepForever, v.Id == current, v.Comment))
             .ToListAsync(ct);
     }
 
     /// <summary>Makes an older version the current one again (as a new version: the history stays complete).</summary>
-    public static async Task<bool> RestoreVersionAsync(AppDbContext db, BlobStore store, Actor actor, long nodeId, long versionId, CancellationToken ct = default)
+    public static async Task<bool> RestoreVersionAsync(MatDriveDb db, BlobStore store, Actor actor, long nodeId, long versionId, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Editor, track: true, ct: ct);
         var version = access is null ? null : await db.NodeVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId && v.NodeId == nodeId, ct);
@@ -330,7 +330,7 @@ public static class FileService
     }
 
     /// <summary>Deletes an older version (never the current one); answers its blob.</summary>
-    public static async Task<Guid?> DeleteVersionAsync(AppDbContext db, Actor actor, long nodeId, long versionId, CancellationToken ct = default)
+    public static async Task<Guid?> DeleteVersionAsync(MatDriveDb db, Actor actor, long nodeId, long versionId, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Editor, ct: ct);
         if (access is null || access.Node.CurrentVersionId == versionId)
@@ -351,7 +351,7 @@ public static class FileService
         return version.BlobId;
     }
 
-    public static async Task<bool> KeepVersionAsync(AppDbContext db, Actor actor, long nodeId, long versionId, bool keep, CancellationToken ct = default)
+    public static async Task<bool> KeepVersionAsync(MatDriveDb db, Actor actor, long nodeId, long versionId, bool keep, CancellationToken ct = default)
     {
         if (await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Editor, ct: ct) is null)
         {
@@ -364,7 +364,7 @@ public static class FileService
     // ---- uploads in pieces ------------------------------------------------------------------------------------------------------
 
     /// <summary>Starts an upload in pieces (files above a few MB): checks the right, the limit and the space before the first byte.</summary>
-    public static async Task<Outcome<UploadSession>> StartUploadAsync(AppDbContext db, Actor actor, long driveId, long? parentId, string relativePath, long size, CancellationToken ct = default)
+    public static async Task<Outcome<UploadSession>> StartUploadAsync(MatDriveDb db, Actor actor, long driveId, long? parentId, string relativePath, long size, CancellationToken ct = default)
     {
         var target = await NodeService.TargetAsync(db, actor, driveId, parentId, ct);
         if (target is null || actor.UserId is null)
@@ -390,7 +390,7 @@ public static class FileService
     }
 
     /// <summary>Appends a piece at <paramref name="offset"/> (pieces come in order; a piece that was sent twice is accepted).</summary>
-    public static async Task<Outcome<long>> AppendUploadAsync(AppDbContext db, BlobStore store, long userId, Guid token, long offset, Stream piece, CancellationToken ct = default)
+    public static async Task<Outcome<long>> AppendUploadAsync(MatDriveDb db, BlobStore store, long userId, Guid token, long offset, Stream piece, CancellationToken ct = default)
     {
         var session = await db.UploadSessions.FirstOrDefaultAsync(s => s.Token == token && s.UserId == userId && s.ExpiresDate > DateTime.UtcNow, ct);
         if (session is null)
@@ -422,7 +422,7 @@ public static class FileService
     }
 
     /// <summary>The last piece arrived: the file goes into its folder.</summary>
-    public static async Task<Outcome<Node>> FinishUploadAsync(AppDbContext db, BlobStore store, long userId, Guid token, UploadMode mode, CancellationToken ct = default)
+    public static async Task<Outcome<Node>> FinishUploadAsync(MatDriveDb db, BlobStore store, long userId, Guid token, UploadMode mode, CancellationToken ct = default)
     {
         var session = await db.UploadSessions.FirstOrDefaultAsync(s => s.Token == token && s.UserId == userId, ct);
         if (session is null)
@@ -450,7 +450,7 @@ public static class FileService
     // ---- zip and unzip ----------------------------------------------------------------------------------------------------------
 
     /// <summary>Several items (folders with everything in them) as one zip file in the temporary folder; answers its path and a name for the download.</summary>
-    public static async Task<(string Path, string Name)?> ZipAsync(AppDbContext db, BlobStore store, Actor actor, IReadOnlyList<long> ids, CancellationToken ct = default)
+    public static async Task<(string Path, string Name)?> ZipAsync(MatDriveDb db, BlobStore store, Actor actor, IReadOnlyList<long> ids, CancellationToken ct = default)
     {
         var roots = new List<Node>();
         foreach (var id in ids.Distinct())
@@ -521,7 +521,7 @@ public static class FileService
     }
 
     /// <summary>Unpacks a zip file into a new folder next to it (named like the zip file); answers the folder.</summary>
-    public static async Task<Outcome<Node>> UnzipAsync(AppDbContext db, BlobStore store, Actor actor, long nodeId, CancellationToken ct = default)
+    public static async Task<Outcome<Node>> UnzipAsync(MatDriveDb db, BlobStore store, Actor actor, long nodeId, CancellationToken ct = default)
     {
         var file = await OpenAsync(db, store, actor, nodeId, ct: ct);
         if (file is null || !file.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
@@ -589,7 +589,7 @@ public static class FileService
     // ---- text -------------------------------------------------------------------------------------------------------------------
 
     /// <summary>The text of a file for the editor (UTF-8; at most 5 MB).</summary>
-    public static async Task<Outcome<(string Text, Node Node, string ETag)>> ReadTextAsync(AppDbContext db, BlobStore store, Actor actor, long nodeId, CancellationToken ct = default)
+    public static async Task<Outcome<(string Text, Node Node, string ETag)>> ReadTextAsync(MatDriveDb db, BlobStore store, Actor actor, long nodeId, CancellationToken ct = default)
     {
         var file = await OpenAsync(db, store, actor, nodeId, ct: ct);
         if (file is null)
@@ -607,7 +607,7 @@ public static class FileService
     }
 
     /// <summary>Saves edited text as a new version (with the ETag the editor started from).</summary>
-    public static async Task<(WriteStatus Status, string? ETag)> SaveTextAsync(AppDbContext db, BlobStore store, Actor actor, long nodeId, string text, string? etag, CancellationToken ct = default)
+    public static async Task<(WriteStatus Status, string? ETag)> SaveTextAsync(MatDriveDb db, BlobStore store, Actor actor, long nodeId, string text, string? etag, CancellationToken ct = default)
     {
         await using var stream = new MemoryStream(new UTF8Encoding(false).GetBytes(text));
         var (status, _, version) = await WriteAsync(db, store, actor, nodeId, stream, "editor", etag, TimeSpan.FromMinutes(10), ct);

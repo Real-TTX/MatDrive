@@ -10,7 +10,7 @@ namespace MatDrive.Services.Locations;
 public static class LocationAccess
 {
     /// <summary>The role of a person on a location (None when they may not see it, or when it is switched off).</summary>
-    public static async Task<AccessRole> RoleAsync(AppDbContext db, long userId, StorageLocation location, CancellationToken ct = default)
+    public static async Task<AccessRole> RoleAsync(MatDriveDb db, long userId, StorageLocation location, CancellationToken ct = default)
     {
         if (!location.IsActive)
         {
@@ -33,7 +33,7 @@ public static class LocationAccess
     }
 
     /// <summary>The location with the role of the person, or null when they may not see it.</summary>
-    public static async Task<(StorageLocation Location, AccessRole Role)?> FindAsync(AppDbContext db, long userId, long locationId, AccessRole minimum = AccessRole.Viewer, CancellationToken ct = default)
+    public static async Task<(StorageLocation Location, AccessRole Role)?> FindAsync(MatDriveDb db, long userId, long locationId, AccessRole minimum = AccessRole.Viewer, CancellationToken ct = default)
     {
         var location = await db.StorageLocations.AsNoTracking().FirstOrDefaultAsync(l => l.Id == locationId, ct);
         if (location is null)
@@ -46,7 +46,7 @@ public static class LocationAccess
     }
 
     /// <summary>The locations a person can open with their role on each (the pickers of "Move to" and "Copy to").</summary>
-    public static async Task<IReadOnlyList<(long Id, string Name, LocationKind Kind, AccessRole Role)>> ListForPersonAsync(AppDbContext db, long userId, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<(long Id, string Name, LocationKind Kind, AccessRole Role)>> ListForPersonAsync(MatDriveDb db, long userId, CancellationToken ct = default)
     {
         var rows = await db.StorageLocations.AsNoTracking()
             .Where(l => l.IsActive && (l.ForEveryone || l.Access.Any(a => a.UserId == userId)))
@@ -69,11 +69,11 @@ public static class LocationAccess
     }
 
     /// <summary>Whether a person may change at least one location (the explorer of the drives then offers "Copy to storage location").</summary>
-    public static async Task<bool> CanWriteAnyAsync(AppDbContext db, long userId, CancellationToken ct = default)
+    public static async Task<bool> CanWriteAnyAsync(MatDriveDb db, long userId, CancellationToken ct = default)
         => (await ListForPersonAsync(db, userId, ct)).Any(l => l.Role >= AccessRole.Editor);
 
     /// <summary>The locations a person can open, for the menu.</summary>
-    public static async Task<IReadOnlyList<(long Id, string Name, LocationKind Kind)>> ListForMenuAsync(AppDbContext db, long userId, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<(long Id, string Name, LocationKind Kind)>> ListForMenuAsync(MatDriveDb db, long userId, CancellationToken ct = default)
     {
         var rows = await db.StorageLocations.AsNoTracking()
             .Where(l => l.IsActive && (l.ForEveryone || l.Access.Any(a => a.UserId == userId)))

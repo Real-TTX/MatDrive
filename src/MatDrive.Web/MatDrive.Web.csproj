@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!-- The product MatDrive (MatDesign docs/PRODUCT-MODULES.md): its data (MatDriveDb, schema matdrive, its own migrations), its business layer (files, versions,
+       shares, links, storage locations, WebDAV, the office), its pages, the API for apps, its texts, scripts and styles – a Razor class library hosted by the
+       standalone MatDrive (src/MatDrive, as a project) and by MatCloud (through MatDrive.CloudModule, as a package). It knows EF Core, ASP.NET Core and its own
+       seam IDriveHost; never MatCloud, never the standalone shell. -->
+  <PropertyGroup>
+    <RootNamespace>MatDrive</RootNamespace>
+    <AssemblyName>MatDrive.Web</AssemblyName>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <GenerateEmbeddedFilesManifest>false</GenerateEmbeddedFilesManifest>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentFTP" Version="54.2.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.*" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.*" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.*" />
+    <PackageReference Include="SMBLibrary" Version="1.5.7.1" />
+    <PackageReference Include="SSH.NET" Version="2026.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.*">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- The implicit usings of the web SDK (a Razor class library has only those of the base library). -->
+  <ItemGroup>
+    <Using Include="MatDrive.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MatDrive.Tests" />
+    <EmbeddedResource Include="Resources\Texts\*.json" />
+    <EmbeddedResource Include="Resources\app-icons.svg" LogicalName="MatDrive.Web.app-icons.svg" />
+  </ItemGroup>
+
+</Project>

@@ -16,14 +16,17 @@ public sealed record ProfileInput(string DisplayName, string Language, string Ti
 /// </summary>
 public static class Profiles
 {
-    public static async Task<Profile?> GetAsync(AppDbContext db, long userId, CancellationToken ct = default)
-        => await db.Users.AsNoTracking()
+    public static async Task<Profile?> GetAsync(AppDbContext db, MatDriveDb drive, long userId, CancellationToken ct = default)
+    {
+        var mail = (await PeopleService.SettingsOfAsync(drive, userId, ct))?.MailOnShare ?? true;
+        return await db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new Profile(u.Email, u.DisplayName, u.Language, u.TimeZone, u.MailOnShare, u.Scheme))
+            .Select(u => new Profile(u.Email, u.DisplayName, u.Language, u.TimeZone, mail, u.Scheme))
             .FirstOrDefaultAsync(ct);
+    }
 
     /// <summary>Saves the profile. The errors name the field of the form; no profile and no errors means the account is gone.</summary>
-    public static async Task<(Profile? Saved, List<FieldError> Errors)> UpdateAsync(AppDbContext db, long userId, ProfileInput input, bool mailConfigured, CancellationToken ct = default)
+    public static async Task<(Profile? Saved, List<FieldError> Errors)> UpdateAsync(AppDbContext db, MatDriveDb drive, long userId, ProfileInput input, bool mailConfigured, CancellationToken ct = default)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null)
@@ -51,14 +54,22 @@ public static class Profiles
         user.DisplayName = name.Length > 120 ? name[..120] : name;
         user.Language = Languages.IsSupported(input.Language) ? Languages.Normalize(input.Language) : string.Empty;
         user.TimeZone = input.TimeZone;
-        if (mailConfigured)
-        {
-            user.MailOnShare = input.MailOnShare;
-        }
-
         user.Scheme = input.Scheme is "paper" or "contrast" or "oled" ? input.Scheme : "standard";
         await db.SaveChangesAsync(ct);
-        return (new Profile(user.Email, user.DisplayName, user.Language, user.TimeZone, user.MailOnShare, user.Scheme), []);
+
+        // the name, the language and the mail about shares are what MatDrive (the product) keeps of the person
+        var mail = true;
+        await PeopleService.ChangeAsync(drive, new Hosting.DrivePerson(user.Id, user.DisplayName, user.Email, user.IsActive, user.Role == UserRole.Admin), p =>
+        {
+            p.Language = user.Language;
+            if (mailConfigured)
+            {
+                p.MailOnShare = input.MailOnShare;
+            }
+
+            mail = p.MailOnShare;
+        }, ct);
+        return (new Profile(user.Email, user.DisplayName, user.Language, user.TimeZone, mail, user.Scheme), []);
     }
 
     /// <summary>The theme button of the menu (system, light, dark).</summary>

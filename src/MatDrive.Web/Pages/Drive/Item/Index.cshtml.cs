@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MatDrive.Pages.Drive.Item;
 
 /// <summary>The tab "General" of a file or folder: name, description, colour (folders) and what it is; open, download, move to the trash (or restore it).</summary>
-public sealed class IndexModel(AppDbContext db, BlobStore store) : ItemPageModel(db)
+public sealed class IndexModel(MatDriveDb db, BlobStore store) : ItemPageModel(db)
 {
     [BindProperty] public string Name { get; set; } = string.Empty;
 
@@ -59,7 +59,7 @@ public sealed class IndexModel(AppDbContext db, BlobStore store) : ItemPageModel
 
         await NodeService.UpdateDetailsAsync(Db, actor, id, Description, Colour);
         Flash(Text.T("Common.Saved"));
-        return LocalRedirect($"/drive/item/{id}");
+        return LocalRedirect(Where.At($"/drive/item/{id}"));
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(long id)
@@ -83,7 +83,7 @@ public sealed class IndexModel(AppDbContext db, BlobStore store) : ItemPageModel
 
         await NodeService.RestoreAsync(Db, Services.Files.Actor.Of(UserId), [id]);
         Flash(Text.T("Drive.Restored", 1));
-        return LocalRedirect($"/drive/item/{id}");
+        return LocalRedirect(Where.At($"/drive/item/{id}"));
     }
 
     public async Task<IActionResult> OnPostDeleteForeverAsync(long id)
@@ -99,7 +99,7 @@ public sealed class IndexModel(AppDbContext db, BlobStore store) : ItemPageModel
         }
 
         Flash(Text.T("Drive.Deleted"));
-        return LocalRedirect("/drive/trash");
+        return LocalRedirect(Where.At("/drive/trash"));
     }
 
     private async Task CountAsync()

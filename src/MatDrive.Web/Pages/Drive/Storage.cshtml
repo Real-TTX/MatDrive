@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = L["Drive.Storage"].Value;
     ViewData["PageSub"] = L["Storage.Sub"].Value;
-    ViewData["Crumbs"] = new List<(string, string?)> { (L["Drive.My"].Value, "/drive"), (L["Drive.Storage"].Value, null) };
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Drive.My"].Value, Where.At("/drive")), (L["Drive.Storage"].Value, null) };
     var u = Model.Usage;
 }
 
@@ -22,7 +22,7 @@
                     <p>@L["Drive.Used", Ui.Bytes(u.Used)] · @L["Storage.NoLimit"]</p>
                 }
                 <dl class="mat-kv">
-                    <dt>@L["Drive.Trash"]</dt><dd><a href="/drive/trash">@Ui.Bytes(Model.TrashBytes)</a></dd>
+                    <dt>@L["Drive.Trash"]</dt><dd><a href="@Where.Prefix/drive/trash">@Ui.Bytes(Model.TrashBytes)</a></dd>
                     <dt>@L["Storage.OldVersions"]</dt><dd>@Ui.Bytes(Model.OldVersionBytes)</dd>
                 </dl>
                 <p class="mat-hint">@L["Storage.Hint"]</p>
@@ -36,7 +36,7 @@
                     <dl class="mat-kv">
                         @foreach (var d in Model.SharedDrives)
                         {
-                            <dt><a href="/drive/shared-drive/@d.Id">@d.Name</a></dt><dd>@Ui.Bytes(d.UsedBytes)</dd>
+                            <dt><a href="@Where.Prefix/drive/shared-drive/@d.Id">@d.Name</a></dt><dd>@Ui.Bytes(d.UsedBytes)</dd>
                         }
                     </dl>
                 </div>
@@ -51,7 +51,7 @@
                     @foreach (var n in Model.Largest)
                     {
                         <tr>
-                            <td data-label="@L["Common.Name"]" class="mat-table__primary"><a class="md-name" href="/drive/item/@n.Id"><span class="md-ficon md-ficon--@n.Category">@Ui.Icon(FileTypes.IconOf(n.Category))</span><span class="md-name__text">@n.Name</span></a></td>
+                            <td data-label="@L["Common.Name"]" class="mat-table__primary"><a class="md-name" href="@Where.Prefix/drive/item/@n.Id"><span class="md-ficon md-ficon--@n.Category">@Ui.Icon(FileTypes.IconOf(n.Category))</span><span class="md-name__text">@n.Name</span></a></td>
                             <td data-label="@L["Drive.Col.Location"]" class="mat-hide-sm">@(n.Location ?? L["Drive.My"].Value)</td>
                             <td data-label="@L["Drive.Col.Size"]" class="mat-num mat-mono">@Ui.Bytes(n.Size)</td>
                         </tr>

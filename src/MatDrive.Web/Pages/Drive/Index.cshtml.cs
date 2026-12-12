@@ -13,7 +13,7 @@ namespace MatDrive.Pages.Drive;
 /// trash and the search. One list (table or tiles) with a toolbar above (search in the folder, type, sort, view), selection with actions for many items, and the
 /// actions of the folder below. Uploads, previews, menus and dialogs are drive.js / explorer.js; every change goes through <c>/live/drive</c>.
 /// </summary>
-public sealed class IndexModel(AppDbContext db, MatPlatform.MatBindings bindings) : AppPageModel
+public sealed class IndexModel(MatDriveDb db, Hosting.IOfficeBindings bindings) : AppPageModel
 {
     private const int PageSize = 100;
     private static readonly string[] Sorts = ["name", "modified", "size"];
@@ -167,7 +167,7 @@ public sealed class IndexModel(AppDbContext db, MatPlatform.MatBindings bindings
     }
 
     /// <summary>The address of a row: a folder opens, a file opens its preview (explorer.js) and falls back to its page.</summary>
-    public static string HrefOf(NodeRow n) => n.IsFolder ? $"/drive/folder/{n.Id}" : $"/drive/item/{n.Id}";
+    public static string HrefOf(DriveOptions where, NodeRow n) => n.IsFolder ? where.At($"/drive/folder/{n.Id}") : where.At($"/drive/item/{n.Id}");
 
     /// <summary>Whether MatOffice opens a file (the button "Open with MatOffice").</summary>
     public bool OpensInOffice(NodeRow n) => !n.IsFolder && OfficeService.FormatOf(OfficeKinds, n.Name) is not null;

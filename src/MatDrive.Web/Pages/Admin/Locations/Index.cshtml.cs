@@ -10,7 +10,7 @@ namespace MatDrive.Pages.Admin.Locations;
 /// The storage locations of the installation (administrators): a toolbar (search, filter by type and state, sort), the table with type, place, reachability and
 /// free space, and below it "New location" and "Check all now". An administrator manages a location here; browsing it needs a place on its access list too.
 /// </summary>
-public sealed class IndexModel(AppDbContext db, LocationConnections connections, LocationMonitor monitor) : AppPageModel
+public sealed class IndexModel(MatDriveDb db, LocationConnections connections, LocationMonitor monitor) : AppPageModel
 {
     private const int PageSize = 25;
 
@@ -42,7 +42,7 @@ public sealed class IndexModel(AppDbContext db, LocationConnections connections,
         Toolbar = new ToolbarModel
         {
             Id = "locations",
-            Action = "/Admin/Locations",
+            Action = Where.At("/Admin/Locations"),
             Label = Text.T("Locations.Title"),
             Search = search,
             SearchField = true,
@@ -87,6 +87,6 @@ public sealed class IndexModel(AppDbContext db, LocationConnections connections,
             FlashError(Text.T("Locations.CheckedSome", summary.Unreachable, summary.Total));
         }
 
-        return LocalRedirect("/Admin/Locations");
+        return LocalRedirect(Where.At("/Admin/Locations"));
     }
 }

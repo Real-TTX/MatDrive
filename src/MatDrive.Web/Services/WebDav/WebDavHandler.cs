@@ -1,6 +1,7 @@
 using System.Xml;
 using System.Xml.Linq;
 using MatDrive.Data;
+using MatDrive.Hosting;
 using MatDrive.Localization;
 using MatDrive.Services.Files;
 using Microsoft.AspNetCore.Diagnostics;
@@ -26,7 +27,7 @@ public sealed partial class WebDavHandler
     private const string XmlType = "application/xml; charset=utf-8";
 
     private readonly HttpContext _http;
-    private readonly AppDbContext _db;
+    private readonly MatDriveDb _db;
     private readonly BlobStore _store;
     private readonly DavLockManager _locks;
     private readonly DavUser _user;
@@ -34,7 +35,7 @@ public sealed partial class WebDavHandler
     private readonly CancellationToken _ct;
     private IReadOnlyList<DavIfList> _if = [];
 
-    private WebDavHandler(HttpContext http, AppDbContext db, BlobStore store, DavLockManager locks, DavUser user, IReadOnlyList<string> segments)
+    private WebDavHandler(HttpContext http, MatDriveDb db, BlobStore store, DavLockManager locks, DavUser user, IReadOnlyList<string> segments)
     {
         _http = http;
         _db = db;
@@ -51,7 +52,10 @@ public sealed partial class WebDavHandler
 
     private Actor Actor => Actor.Of(_user.Id);
 
-    private string PathBase => Request.PathBase.Value ?? string.Empty;
+    private string PathBase => BaseOf(_http);
+
+    /// <summary>Where <c>/dav</c> lies: the path base of the request and MatDrive's base path in its host (<see cref="DriveOptions.Prefix"/>).</summary>
+    internal static string BaseOf(HttpContext http) => (http.Request.PathBase.Value ?? string.Empty) + http.RequestServices.GetRequiredService<DriveOptions>().Prefix;
 
     /// <summary>The endpoint: signs the person in and answers the method.</summary>
     public static async Task HandleAsync(HttpContext http)
@@ -70,7 +74,7 @@ public sealed partial class WebDavHandler
             return;
         }
 
-        var segments = DavPath.Parse(EscapedPath(http), http.Request.PathBase.Value);
+        var segments = DavPath.Parse(EscapedPath(http), BaseOf(http));
         if (segments is null)
         {
             http.Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -78,9 +82,9 @@ public sealed partial class WebDavHandler
         }
 
         var services = http.RequestServices;
-        var db = services.GetRequiredService<AppDbContext>();
-        var (result, user) = await services.GetRequiredService<DavAuthenticator>()
-            .SignInAsync(db, http.Request.Headers.Authorization, http.Connection.RemoteIpAddress?.ToString(), http.RequestAborted);
+        var db = services.GetRequiredService<MatDriveDb>();
+        var (result, user) = await services.GetRequiredService<IDavSignIn>()
+            .SignInAsync(http.Request.Headers.Authorization, http.Connection.RemoteIpAddress?.ToString(), http.RequestAborted);
         if (result != DavSignIn.Ok || user is null)
         {
             await RefuseAsync(http, result == DavSignIn.Throttled);
@@ -88,7 +92,8 @@ public sealed partial class WebDavHandler
         }
 
         // the audit columns name the person, and every activity of the request is marked as WebDAV
-        services.GetRequiredService<CurrentUser>().ActingUserId = user.Id;
+        services.GetRequiredService<CurrentPerson>().ActingId = user.Id;
+        await PeopleService.EnsureIdsAsync(db, services.GetRequiredService<IDriveHost>(), [user.Id], http.RequestAborted);
         using var source = ActivityLog.From(Source);
         var handler = new WebDavHandler(http, db, services.GetRequiredService<BlobStore>(), services.GetRequiredService<DavLockManager>(), user, segments);
         await handler.RunAsync(method);
@@ -216,7 +221,7 @@ public sealed partial class WebDavHandler
 
     private Task<DavLookup> ResolveAsync(IReadOnlyList<string> segments) => DavStore.ResolveAsync(_db, _user, segments, _ct);
 
-    private string Href(IReadOnlyList<string> segments, bool collection) => DavPath.Href(Request.PathBase.ToUriComponent(), segments, collection);
+    private string Href(IReadOnlyList<string> segments, bool collection) => DavPath.Href(new PathString(PathBase).ToUriComponent(), segments, collection);
 
     private static string Quote(string sha) => "\"" + sha + "\"";
 

@@ -5,10 +5,10 @@
     ViewData["Width"] = "narrow";
 }
 
-<partial name="_ItemTabs" model="Model" />
+<partial name="_DriveItemTabs" model="Model" />
 
 <form class="mat-form" method="post" asp-route-link="@Model.LinkId" novalidate>
-    <partial name="_FormSummary" model="ViewData.ModelState" />
+    <partial name="_DriveFormSummary" model="ViewData.ModelState" />
     @if (Model.Address is not null)
     {
         <div class="mat-card">
@@ -35,6 +35,6 @@
             <md-field name="Note" label="@L["Links.Note"]" value="@Model.Note" maxlength="200" optional hint="@L["Links.Note.Hint"]" />
         </div>
     </div>
-    <md-buttons save="@L[Model.IsNew ? "Links.Create" : "Common.Save"]" back="@($"/drive/item/{Model.Id}/sharing")" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Links.Delete"]"
+    <md-buttons save="@L[Model.IsNew ? "Links.Create" : "Common.Save"]" back="@(Where.At($"/drive/item/{Model.Id}/sharing"))" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Links.Delete"]"
                 delete-confirm="@L["Links.DeleteConfirm"]" delete-ok="@L["Links.Delete"]" />
 </form>

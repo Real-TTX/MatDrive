@@ -16,7 +16,7 @@ public sealed class UploadTests
         var ada = await t.AddUserAsync("Ada");
         var drive = await DriveService.MyDriveAsync(t.Db, ada.Id);
         using var temp = new TempFolder();
-        var store = new BlobStore(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DataDirectory"] = temp.Root }).Build());
+        var store = new BlobStore(new MatDrive.Hosting.DriveOptions { FilesDirectory = temp.Root });
         var connection = t.Db.Database.GetConnectionString();
 
         // every upload is a request of its own (its own DbContext), all of them start together
@@ -24,7 +24,7 @@ public sealed class UploadTests
         var uploads = Enumerable.Range(1, 8).Select(async i =>
         {
             await start.Task;
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
+            await using var db = new MatDriveDb(new DbContextOptionsBuilder<MatDriveDb>().UseNpgsql(connection).Options);
             return await FileService.UploadAsync(db, store, Actor.Of(ada.Id), drive.Id, null, $"Holiday/Day {i % 2}/photo {i}.txt", new MemoryStream(Encoding.UTF8.GetBytes("photo " + i)));
         }).ToList();
         start.SetResult();
@@ -46,14 +46,14 @@ public sealed class UploadTests
         var ada = await t.AddUserAsync("Ada");
         var drive = await DriveService.MyDriveAsync(t.Db, ada.Id);
         using var temp = new TempFolder();
-        var store = new BlobStore(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DataDirectory"] = temp.Root }).Build());
+        var store = new BlobStore(new MatDrive.Hosting.DriveOptions { FilesDirectory = temp.Root });
         var connection = t.Db.Database.GetConnectionString();
 
         var start = new TaskCompletionSource();
         var uploads = Enumerable.Range(1, 4).Select(async i =>
         {
             await start.Task;
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
+            await using var db = new MatDriveDb(new DbContextOptionsBuilder<MatDriveDb>().UseNpgsql(connection).Options);
             return await FileService.UploadAsync(db, store, Actor.Of(ada.Id), drive.Id, null, "report.txt", new MemoryStream(Encoding.UTF8.GetBytes("v" + i)), UploadMode.KeepBoth);
         }).ToList();
         start.SetResult();

@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MatDrive.Pages.Drive.Item;
 
 /// <summary>The tab "Activity": what happened with the item (and, for a folder, with everything in it), the last 200 entries.</summary>
-public sealed class ActivityModel(AppDbContext db) : ItemPageModel(db)
+public sealed class ActivityModel(MatDriveDb db) : ItemPageModel(db)
 {
     public IReadOnlyList<ActivityRow> Items { get; private set; } = [];
 

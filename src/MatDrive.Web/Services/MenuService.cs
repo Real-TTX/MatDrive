@@ -1,4 +1,5 @@
 using MatDrive.Data;
+using MatDrive.Hosting;
 using MatDrive.Services.Files;
 using MatDrive.Services.Locations;
 using MatDrive.Services.Office;
@@ -20,43 +21,15 @@ public sealed class MenuModel
     public IReadOnlyList<OfficeKind> OfficeKinds { get; init; } = [];
 
     public int Trash { get; init; }
+
+    /// <summary>The command of a new document of the office editor (the menus of a shell, data-app-command): <c>new-office-&lt;kind&gt;</c>, the kind in the characters a command may have.</summary>
+    public static string OfficeCommand(string kind) => "new-office-" + System.Text.RegularExpressions.Regex.Replace(kind.ToLowerInvariant(), "[^a-z0-9-]", "-");
 }
 
-/// <summary>One menu of the switcher at the foot of the menu.</summary>
-public sealed record MenuArea(string Id, string Title, string Icon);
-
-public sealed class MenuService(AppDbContext db, CurrentUser me, MatPlatform.MatBindings bindings)
+/// <summary>The menu of the person in MatDrive (one per request): their drive, the shared drives, the storage locations, the space, the trash, what "New" makes.</summary>
+public sealed class MenuService(MatDriveDb db, CurrentPerson me, Hosting.IOfficeBindings bindings)
 {
     private MenuModel? _model;
-
-    /// <summary>The menus of the switcher: the drive, the settings of the person and, for an administrator, the administration.</summary>
-    public static IReadOnlyList<MenuArea> Areas(bool admin)
-    {
-        var list = new List<MenuArea>
-        {
-            new("drive", Localization.Text.T("Shell.Area.Drive"), "hard-drive"),
-            new("settings", Localization.Text.T("Settings.Title"), "settings"),
-        };
-        if (admin)
-        {
-            list.Add(new MenuArea("admin", Localization.Text.T("Admin.Title"), "shield"));
-        }
-
-        return list;
-    }
-
-    /// <summary>The menu a page belongs to, by its address.</summary>
-    public static string AreaOf(string? path)
-    {
-        path ??= "/";
-        bool Under(string prefix) => path.Equals(prefix, StringComparison.OrdinalIgnoreCase) || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase);
-        if (Under("/Admin"))
-        {
-            return "admin";
-        }
-
-        return Under("/Account") ? "settings" : "drive";
-    }
 
     public async Task<MenuModel> GetAsync()
     {

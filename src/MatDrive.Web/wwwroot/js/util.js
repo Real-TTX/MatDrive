@@ -60,6 +60,18 @@ export const clone = value => (value === undefined ? undefined : structuredClone
 
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+/** The path MatDrive lives under in its host, with a slash at the end (#md-shell data-matdrive-base of the host's layout: "/" alone, "/Drive/" in MatCloud). */
+export function base() {
+  return document.getElementById('md-shell')?.dataset.matdriveBase || '/';
+}
+
+/** A path of MatDrive in this host: '/live/drive/move' → '/Drive/live/drive/move' (a path that already carries the base, or an address elsewhere, stays). */
+export function addr(path) {
+  const prefix = base().replace(/\/$/, '');
+  if (!prefix || typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path === prefix || path.startsWith(prefix + '/')) return path;
+  return prefix + path;
+}
+
 /** The anti-forgery token of the page (the layout carries it). */
 export function token() {
   return document.querySelector('[data-page-token] input[name="__RequestVerificationToken"]')?.value || '';
@@ -74,7 +86,7 @@ export async function request(method, url, body, options = {}) {
   else if (body !== undefined) { payload = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
   let response;
   try {
-    response = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store', signal: options.signal });
+    response = await fetch(addr(url), { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store', signal: options.signal });
   } catch (e) {
     const error = new Error('network');
     error.status = 0;

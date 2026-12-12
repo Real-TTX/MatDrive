@@ -6,7 +6,7 @@ using MatDrive.Services.Files;
 namespace MatDrive.Pages.Admin;
 
 /// <summary>The activity of the whole installation for the administrators: who did what, when (names of items, never their content).</summary>
-public sealed class ActivityModel(AppDbContext db) : AppPageModel
+public sealed class ActivityModel(MatDriveDb db) : AppPageModel
 {
     private const int PageSize = 50;
 
@@ -30,7 +30,7 @@ public sealed class ActivityModel(AppDbContext db) : AppPageModel
         Toolbar = new ToolbarModel
         {
             Id = "activity",
-            Action = "/Admin/Activity",
+            Action = Where.At("/Admin/Activity"),
             Label = Text.T("Activity.Title"),
             Search = search,
             SearchField = true,

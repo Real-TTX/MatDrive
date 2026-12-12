@@ -1,6 +1,7 @@
 using MatDrive.Data;
 using MatDrive.Platform;
 using MatDrive.Services;
+using MatDrive.Services.Accounts;
 using MatDrive.Services.Files;
 using MatPlatform;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -30,12 +31,12 @@ public sealed class QuotaTests
         await using var test = await TestDatabase.CreateAsync();
         var anna = await test.AddUserAsync("Anna");
         anna.ExternalSubject = "sub-anna";
-        anna.QuotaBytes = 5 * Gb;
-        await test.Db.SaveChangesAsync();
+        await test.Accounts.SaveChangesAsync();
+        await PeopleService.ChangeAsync(test.Db, UserAdmin.PersonOf(anna), p => p.QuotaBytes = 5 * Gb);
         var drive = await DriveService.MyDriveAsync(test.Db, anna.Id);
         await DriveService.AddUsedAsync(test.Db, drive.Id, Gb);
 
-        var signIn = new ExternalSignInService(test.Db, null!, NullLogger<ExternalSignInService>.Instance);
+        var signIn = new ExternalSignInService(test.Accounts, test.Db, null!, NullLogger<ExternalSignInService>.Instance);
         async Task<long?> QuotaAfterSignInAsync(string? role, Dictionary<string, long?>? quotas)
         {
             var result = await signIn.SignInExternalAsync(new ExternalIdentity("sub-anna", null, "Anna", null, role, quotas));
@@ -47,7 +48,7 @@ public sealed class QuotaTests
 
         // Without MatIdentity's value: the person's own quota.
         Assert.Equal(5 * Gb, (await DriveService.UsageAsync(test.Db, drive)).Quota);
-        Assert.Equal((Gb, (long?)(5 * Gb)), await DriveService.PersonalUsageAsync(test.Db, "sub-anna"));
+        Assert.Equal((Gb, (long?)(5 * Gb)), await DriveService.PersonalUsageAsync(test.Db, anna.Id));
 
         Assert.Equal(2 * Gb, await QuotaAfterSignInAsync("user", new() { [ExternalIdentity.StorageQuota] = 2 * Gb }));
         // No limit from MatIdentity.
@@ -64,7 +65,7 @@ public sealed class QuotaTests
         Assert.False(await FileService.HasRoomAsync(test.Db, drive.Id, 1));
 
         // The usage for /api/quotas is MatDrive's own limit; MatPlatform puts MatIdentity's value over it.
-        Assert.Equal((Gb, (long?)(5 * Gb)), await DriveService.PersonalUsageAsync(test.Db, "sub-anna"));
-        Assert.Null(await DriveService.PersonalUsageAsync(test.Db, "sub-nobody"));
+        Assert.Equal((Gb, (long?)(5 * Gb)), await DriveService.PersonalUsageAsync(test.Db, anna.Id));
+        Assert.Null(await DriveService.PersonalUsageAsync(test.Db, 999_999));
     }
 }

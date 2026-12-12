@@ -32,7 +32,7 @@ public static class DriveAccess
         => path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray();
 
     /// <summary>The role of a person on a drive (Owner of their personal drive, the member role of a shared drive, else None).</summary>
-    public static async Task<AccessRole> DriveRoleAsync(AppDbContext db, long? userId, Drive drive, CancellationToken ct = default)
+    public static async Task<AccessRole> DriveRoleAsync(MatDriveDb db, long? userId, Drive drive, CancellationToken ct = default)
     {
         if (userId is not { } id)
         {
@@ -48,7 +48,7 @@ public static class DriveAccess
     }
 
     /// <summary>The role of the actor on a node: the drive, the shares on the node or a folder above it, the link – whichever is best.</summary>
-    public static async Task<AccessRole> RoleAsync(AppDbContext db, Actor actor, Node node, Drive drive, CancellationToken ct = default)
+    public static async Task<AccessRole> RoleAsync(MatDriveDb db, Actor actor, Node node, Drive drive, CancellationToken ct = default)
     {
         var role = await DriveRoleAsync(db, actor.UserId, drive, ct);
         if (role >= AccessRole.Owner)
@@ -78,7 +78,7 @@ public static class DriveAccess
     /// The node with the role of the actor, or <c>null</c> when it does not exist, lies in the trash (unless <paramref name="trashed"/>) or the role is below
     /// <paramref name="minimum"/>. Tracked when <paramref name="track"/> is set.
     /// </summary>
-    public static async Task<NodeAccess?> FindAsync(AppDbContext db, Actor actor, long nodeId, AccessRole minimum = AccessRole.Viewer, bool track = false, bool trashed = false, CancellationToken ct = default)
+    public static async Task<NodeAccess?> FindAsync(MatDriveDb db, Actor actor, long nodeId, AccessRole minimum = AccessRole.Viewer, bool track = false, bool trashed = false, CancellationToken ct = default)
     {
         var query = track ? db.Nodes : db.Nodes.AsNoTracking();
         var node = await query.FirstOrDefaultAsync(n => n.Id == nodeId, ct);
@@ -98,7 +98,7 @@ public static class DriveAccess
     }
 
     /// <summary>A drive with the role of the person on it, or <c>null</c>.</summary>
-    public static async Task<(Drive Drive, AccessRole Role)?> FindDriveAsync(AppDbContext db, long userId, long driveId, AccessRole minimum = AccessRole.Viewer, CancellationToken ct = default)
+    public static async Task<(Drive Drive, AccessRole Role)?> FindDriveAsync(MatDriveDb db, long userId, long driveId, AccessRole minimum = AccessRole.Viewer, CancellationToken ct = default)
     {
         var drive = await db.Drives.AsNoTracking().FirstOrDefaultAsync(d => d.Id == driveId, ct);
         if (drive is null)
@@ -111,6 +111,6 @@ public static class DriveAccess
     }
 
     /// <summary>The drives a person can open: their own and the shared drives they are a member of.</summary>
-    public static IQueryable<Drive> DrivesOf(AppDbContext db, long userId)
+    public static IQueryable<Drive> DrivesOf(MatDriveDb db, long userId)
         => db.Drives.Where(d => (d.Kind == DriveKind.Personal && d.OwnerId == userId) || (d.Kind == DriveKind.Shared && d.Members.Any(m => m.UserId == userId)));
 }

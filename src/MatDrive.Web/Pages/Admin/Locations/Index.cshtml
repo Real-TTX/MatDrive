@@ -7,16 +7,16 @@
     ViewData["Crumbs"] = new List<(string, string?)> { (L["Admin.Title"].Value, null), (L["Locations.Title"].Value, null) };
 }
 @section Head {
-    <link rel="stylesheet" href="~/css/locations.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/_content/MatDrive.Web/css/locations.css" asp-append-version="true" />
 }
 
 <div class="mat-list">
-    <partial name="_Toolbar" model="Model.Toolbar" />
+    <partial name="_DriveToolbar" model="Model.Toolbar" />
 
     @if (Model.Items.Count == 0)
     {
         var first = Model.Toolbar.Total == 0;
-        <partial name="_Empty" model="@(new EmptyStateModel("server", L[first ? "Locations.Admin.Empty" : "Locations.Admin.NoMatch"].Value, L[first ? "Locations.Admin.EmptyText" : "Lists.ChangeTools"].Value, first, "/Admin/Locations/Edit", L["Locations.New"].Value, Model.Toolbar.UrlReset()))" />
+        <partial name="_DriveEmpty" model="@(new EmptyStateModel("server", L[first ? "Locations.Admin.Empty" : "Locations.Admin.NoMatch"].Value, L[first ? "Locations.Admin.EmptyText" : "Lists.ChangeTools"].Value, first, Where.At("/Admin/Locations/Edit"), L["Locations.New"].Value, Model.Toolbar.UrlReset()))" />
     }
     else
     {
@@ -38,7 +38,7 @@
                     <tr>
                         <td data-label="@L["Common.Name"]">
                             <div class="md-loc-cell">
-                                <a href="/Admin/Locations/Edit?id=@l.Id">@l.Name</a>
+                                <a href="@Where.Prefix/Admin/Locations/Edit?id=@l.Id">@l.Name</a>
                                 <small class="md-muted">@(l.ForEveryone ? L["Locations.ForEveryoneShort"].Value : L["Locations.PeopleCount", l.People].Value)@(l.IsReadOnly ? " · " + L["Locations.ReadOnly"].Value : string.Empty)</small>
                             </div>
                         </td>
@@ -74,8 +74,8 @@
                         </td>
                         <td class="mat-table__cell-actions">
                             <div class="mat-table__actions">
-                                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Locations/Access?id=@l.Id" aria-label="@L["Locations.AccessNamed", l.Name]" data-tip="@L["Locations.Tab.Access"]">@Ui.Icon("users")</a>
-                                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Locations/Edit?id=@l.Id" aria-label="@L["Common.EditNamed", l.Name]" data-tip="@L["Common.Edit"]">@Ui.Icon("edit")</a>
+                                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@Where.Prefix/Admin/Locations/Access?id=@l.Id" aria-label="@L["Locations.AccessNamed", l.Name]" data-tip="@L["Locations.Tab.Access"]">@Ui.Icon("users")</a>
+                                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@Where.Prefix/Admin/Locations/Edit?id=@l.Id" aria-label="@L["Common.EditNamed", l.Name]" data-tip="@L["Common.Edit"]">@Ui.Icon("edit")</a>
                             </div>
                         </td>
                     </tr>
@@ -84,10 +84,10 @@
         </md-table>
     }
 
-    <partial name="_Pager" model="Model.Pager" />
+    <partial name="_DrivePager" model="Model.Pager" />
 
     <div class="mat-actions">
-        <a class="mat-btn mat-btn--primary" href="/Admin/Locations/Edit">@Ui.Icon("plus")<span>@L["Locations.New"]</span></a>
+        <a class="mat-btn mat-btn--primary" href="@Where.Prefix/Admin/Locations/Edit">@Ui.Icon("plus")<span>@L["Locations.New"]</span></a>
         @if (Model.Toolbar.Total > 0)
         {
             <form method="post" asp-page-handler="Check" class="md-loc-inline">

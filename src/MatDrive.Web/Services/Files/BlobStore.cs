@@ -17,9 +17,9 @@ public sealed class BlobStore
     private readonly string _root;
     private readonly string _temp;
 
-    public BlobStore(IConfiguration configuration)
+    public BlobStore(Hosting.DriveOptions options)
     {
-        var data = configuration["DataDirectory"] ?? "/data";
+        var data = options.FilesDirectory;
         _root = Path.Combine(data, "files");
         _temp = Path.Combine(data, "temp");
         Directory.CreateDirectory(_root);

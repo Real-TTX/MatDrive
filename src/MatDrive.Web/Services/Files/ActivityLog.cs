@@ -22,7 +22,7 @@ public static class ActivityLog
     }
 
     /// <summary>Adds an entry to the context (saved with the next SaveChanges).</summary>
-    public static void Add(AppDbContext db, long? userId, string action, Node? node = null, string? detail = null, long? driveId = null, string? target = null)
+    public static void Add(MatDriveDb db, long? userId, string action, Node? node = null, string? detail = null, long? driveId = null, string? target = null)
         => db.Activities.Add(new Activity
         {
             UserId = userId,
@@ -35,14 +35,14 @@ public static class ActivityLog
         });
 
     /// <summary>Writes an entry at once.</summary>
-    public static async Task WriteAsync(AppDbContext db, long? userId, string action, Node? node = null, string? detail = null, long? driveId = null, string? target = null, CancellationToken ct = default)
+    public static async Task WriteAsync(MatDriveDb db, long? userId, string action, Node? node = null, string? detail = null, long? driveId = null, string? target = null, CancellationToken ct = default)
     {
         Add(db, userId, action, node, detail, driveId, target);
         await db.SaveChangesAsync(ct);
     }
 
     /// <summary>The activity of one item (and, for a folder, of everything in it) that the person may see.</summary>
-    public static async Task<IReadOnlyList<ActivityRow>?> OfNodeAsync(AppDbContext db, Actor actor, long nodeId, int count, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<ActivityRow>?> OfNodeAsync(MatDriveDb db, Actor actor, long nodeId, int count, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, trashed: true, ct: ct);
         if (access is null)
@@ -56,13 +56,13 @@ public static class ActivityLog
     }
 
     /// <summary>The activity of a drive (members of a shared drive, the owner of a personal one).</summary>
-    public static async Task<IReadOnlyList<ActivityRow>?> OfDriveAsync(AppDbContext db, long userId, long driveId, int count, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<ActivityRow>?> OfDriveAsync(MatDriveDb db, long userId, long driveId, int count, CancellationToken ct = default)
         => await DriveAccess.FindDriveAsync(db, userId, driveId, ct: ct) is null ? null : await Rows(db, db.Activities.Where(a => a.DriveId == driveId), count, ct);
 
     /// <summary>The whole log (administrators): who did what, never the content.</summary>
-    public static async Task<(IReadOnlyList<ActivityRow> Rows, int Total)?> AllAsync(AppDbContext db, long adminId, string? search, string? action, int page, int pageSize, CancellationToken ct = default)
+    public static async Task<(IReadOnlyList<ActivityRow> Rows, int Total)?> AllAsync(MatDriveDb db, long adminId, string? search, string? action, int page, int pageSize, CancellationToken ct = default)
     {
-        if (!await db.Users.AnyAsync(u => u.Id == adminId && u.Role == UserRole.Admin && u.IsActive, ct))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct))
         {
             return null;
         }
@@ -77,7 +77,7 @@ public static class ActivityLog
         {
             var pattern = "%" + search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
             query = query.Where(a => EF.Functions.ILike(a.Target ?? string.Empty, pattern) || EF.Functions.ILike(a.Detail ?? string.Empty, pattern)
-                || db.Users.IgnoreQueryFilters().Any(u => u.Id == a.UserId && EF.Functions.ILike(u.DisplayName, pattern)));
+                || db.People.IgnoreQueryFilters().Any(u => u.Id == a.UserId && EF.Functions.ILike(u.DisplayName, pattern)));
         }
 
         var total = await query.CountAsync(ct);
@@ -85,10 +85,10 @@ public static class ActivityLog
         return (rows, total);
     }
 
-    private static async Task<IReadOnlyList<ActivityRow>> Rows(AppDbContext db, IQueryable<Activity> query, int count, CancellationToken ct, int skip = 0)
+    private static async Task<IReadOnlyList<ActivityRow>> Rows(MatDriveDb db, IQueryable<Activity> query, int count, CancellationToken ct, int skip = 0)
         => await query.OrderByDescending(a => a.OccurredDate).ThenByDescending(a => a.Id).Skip(skip).Take(count)
             .Select(a => new ActivityRow(a.Id, a.OccurredDate, a.Action, a.Target, a.Detail,
-                db.Users.IgnoreQueryFilters().Where(u => u.Id == a.UserId).Select(u => u.DisplayName).FirstOrDefault(), a.NodeId, a.DriveId))
+                db.People.IgnoreQueryFilters().Where(u => u.Id == a.UserId).Select(u => u.DisplayName).FirstOrDefault(), a.NodeId, a.DriveId))
             .ToListAsync(ct);
 
     private static string? Cut(string? text, int max) => text is null ? null : text.Length > max ? text[..max] : text;

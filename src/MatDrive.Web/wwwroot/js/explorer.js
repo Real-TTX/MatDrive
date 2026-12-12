@@ -2,7 +2,7 @@
    row (also the right mouse button), the actions for the selection, the preview of files (with the previous and next file), moving and copying with a folder
    picker (also copying into a folder of a storage location), renaming, new folders and new documents of MatOffice. Every change goes to /live/drive (business
    layer; a copy to a storage location to /live/locations); the list is drawn by the server and loaded again after a change. */
-import { t, el, icon, request, toast, dialog, token, busy } from './util.js';
+import { t, el, icon, request, toast, dialog, token, busy, addr } from './util.js';
 
 const root = document.getElementById('md-explorer');
 const SMALL = 8 * 1024 * 1024;
@@ -88,7 +88,7 @@ async function create(what) {
   if (what === 'folder') {
     const name = await window.MatUi.prompt(t('Drive.NewFolder.Label'), { title: t('Drive.NewFolder'), value: t('Drive.NewFolder.Default'), ok: t('Drive.Create') });
     if (!name) return;
-    await act('/live/drive/folders', { driveId: ctx.drive, parentId: ctx.folder, name }, r => t('Drive.Created', r.name));
+    await act(addr('/live/drive/folders'), { driveId: ctx.drive, parentId: ctx.folder, name }, r => t('Drive.Created', r.name));
   } else if (what === 'files' || what === 'dir') {
     const input = el('input', { type: 'file', multiple: true, hidden: true });
     if (what === 'dir') { input.webkitdirectory = true; input.setAttribute('webkitdirectory', ''); }
@@ -101,7 +101,7 @@ async function create(what) {
     input.click();
   } else if (what.startsWith('office:')) {
     try {
-      const r = await request('POST', '/live/drive/office/new', { kind: what.slice(7), driveId: ctx.drive, parentId: ctx.folder });
+      const r = await request('POST', addr('/live/drive/office/new'), { kind: what.slice(7), driveId: ctx.drive, parentId: ctx.folder });
       window.open(r.open, '_blank', 'noopener');
       reload(t('Drive.Created', r.name));
     } catch (e) {
@@ -176,7 +176,7 @@ function uploadSmall(file, path, folderId, progress) {
     form.append('path', path);
     form.append('file', file, file.name);
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/live/drive/upload');
+    xhr.open('POST', addr('/live/drive/upload'));
     xhr.setRequestHeader('RequestVerificationToken', token());
     xhr.upload.onprogress = e => { if (e.lengthComputable) progress(Math.round(e.loaded / e.total * 100)); };
     xhr.onload = () => {
@@ -191,14 +191,14 @@ function uploadSmall(file, path, folderId, progress) {
 }
 
 async function uploadPieces(file, path, folderId, progress) {
-  const start = await request('POST', '/live/drive/uploads', { driveId: ctx.drive, parentId: folderId, path, size: file.size });
+  const start = await request('POST', addr('/live/drive/uploads'), { driveId: ctx.drive, parentId: folderId, path, size: file.size });
   let offset = 0;
   while (offset < file.size) {
     const piece = file.slice(offset, offset + PIECE);
     let tries = 0;
     for (;;) {
       try {
-        const r = await request('PUT', `/live/drive/uploads/${start.token}?offset=${offset}`, piece);
+        const r = await request('PUT', addr(`/live/drive/uploads/${start.token}?offset=${offset}`), piece);
         offset = r.received;
         break;
       } catch (e) {
@@ -208,7 +208,7 @@ async function uploadPieces(file, path, folderId, progress) {
     }
     progress(Math.round(offset / file.size * 100));
   }
-  return request('POST', `/live/drive/uploads/${start.token}/finish`);
+  return request('POST', addr(`/live/drive/uploads/${start.token}/finish`));
 }
 
 // ---- drag & drop ----------------------------------------------------------------------------------------------------------------
@@ -252,7 +252,7 @@ function wireDrop() {
       e.preventDefault();
       const ids = dragged.filter(id => id !== Number(target.dataset.dropFolder));
       dragged = null;
-      if (ids.length) await act('/live/drive/move', { ids, driveId: ctx.drive, parentId: Number(target.dataset.dropFolder) }, r => t('Drive.Moved', r.count));
+      if (ids.length) await act(addr('/live/drive/move'), { ids, driveId: ctx.drive, parentId: Number(target.dataset.dropFolder) }, r => t('Drive.Moved', r.count));
     }
   });
 
@@ -279,7 +279,7 @@ function wireDrop() {
       a.classList.remove('md-drop-target');
       const ids = dragged;
       dragged = null;
-      await act('/live/drive/move', { ids, driveId: m[2] ? Number(m[2]) : ctx.drive, parentId: m[1] ? Number(m[1]) : null }, r => t('Drive.Moved', r.count));
+      await act(addr('/live/drive/move'), { ids, driveId: m[2] ? Number(m[2]) : ctx.drive, parentId: m[1] ? Number(m[1]) : null }, r => t('Drive.Moved', r.count));
     });
   });
 }
@@ -338,14 +338,14 @@ function wireRows() {
     const row = e.target.closest('[data-node]');
     if (!row || e.target.closest('input, button, a')) return;
     const item = itemOf(row);
-    if (item.kind === 'folder') location.assign('/drive/folder/' + item.id);
+    if (item.kind === 'folder') location.assign(addr('/drive/folder/') + item.id);
     else openFile(item);
   });
 }
 
 /** Opens a file the way it is best shown: MatOffice for office files, else the preview (text, CSV … offer "Open with MatOffice" there). */
 function openFile(item) {
-  if (item.officeDefault) { window.open('/office/open/' + item.id, '_blank', 'noopener'); return; }
+  if (item.officeDefault) { window.open(addr('/office/open/') + item.id, '_blank', 'noopener'); return; }
   preview(item);
 }
 
@@ -371,23 +371,23 @@ function rowMenu(item, anchor, x, y) {
     '-',
     ['trash', t('Drive.DeleteForever'), () => bulk('delete', [item.id]), true],
   ] : [
-    item.kind === 'folder' ? ['folder-open', t('Drive.Open'), () => location.assign('/drive/folder/' + item.id)] : ['eye', t('Drive.Preview'), () => preview(item)],
-    item.office ? ['external', t('Drive.OpenInOffice'), () => window.open('/office/open/' + item.id, '_blank', 'noopener')] : null,
-    item.text ? ['edit', t('Drive.EditText'), () => location.assign('/drive/edit/' + item.id)] : null,
+    item.kind === 'folder' ? ['folder-open', t('Drive.Open'), () => location.assign(addr('/drive/folder/') + item.id)] : ['eye', t('Drive.Preview'), () => preview(item)],
+    item.office ? ['external', t('Drive.OpenInOffice'), () => window.open(addr('/office/open/') + item.id, '_blank', 'noopener')] : null,
+    item.text ? ['edit', t('Drive.EditText'), () => location.assign(addr('/drive/edit/') + item.id)] : null,
     ['download', t('Drive.Download'), () => download([item.id], item)],
     '-',
-    ['share', t('Drive.Share'), () => location.assign(`/drive/item/${item.id}/sharing`)],
-    ['link', t('Drive.GetLink'), () => location.assign(`/drive/item/${item.id}/link`)],
+    ['share', t('Drive.Share'), () => location.assign(addr(`/drive/item/${item.id}/sharing`))],
+    ['link', t('Drive.GetLink'), () => location.assign(addr(`/drive/item/${item.id}/link`))],
     '-',
     ['edit', t('Drive.Rename'), () => rename(item)],
     ['folder-move', t('Drive.MoveTo'), () => pick('move', [item.id])],
     ['copy', t('Drive.CopyTo'), () => pick('copy', [item.id])],
     ctx.toLocation ? ['server', t('Drive.CopyToLocation'), () => pick('location', [item.id])] : null,
-    [item.starred ? 'star-filled' : 'star', t(item.starred ? 'Drive.Unstar' : 'Drive.Star'), () => act('/live/drive/star', { id: item.id, starred: !item.starred })],
-    item.name.toLowerCase().endsWith('.zip') ? ['archive', t('Drive.Unzip'), () => act('/live/drive/unzip', { id: item.id }, r => t('Drive.Unzipped', r.name))] : null,
+    [item.starred ? 'star-filled' : 'star', t(item.starred ? 'Drive.Unstar' : 'Drive.Star'), () => act(addr('/live/drive/star'), { id: item.id, starred: !item.starred })],
+    item.name.toLowerCase().endsWith('.zip') ? ['archive', t('Drive.Unzip'), () => act(addr('/live/drive/unzip'), { id: item.id }, r => t('Drive.Unzipped', r.name))] : null,
     '-',
-    ['info', t('Drive.Details'), () => location.assign('/drive/item/' + item.id)],
-    item.kind === 'file' ? ['history', t('Drive.Versions'), () => location.assign(`/drive/item/${item.id}/versions`)] : null,
+    ['info', t('Drive.Details'), () => location.assign(addr('/drive/item/') + item.id)],
+    item.kind === 'file' ? ['history', t('Drive.Versions'), () => location.assign(addr(`/drive/item/${item.id}/versions`))] : null,
     '-',
     ['trash', t('Drive.MoveToTrash'), () => bulk('trash', [item.id]), true],
   ];
@@ -435,36 +435,36 @@ async function bulk(action, ids) {
     case 'copy': return pick('copy', ids);
     case 'to-location': return pick('location', ids);
     case 'star':
-      for (const id of ids) { try { await request('POST', '/live/drive/star', { id, starred: true }); } catch { /* the others still */ } }
+      for (const id of ids) { try { await request('POST', addr('/live/drive/star'), { id, starred: true }); } catch { /* the others still */ } }
       return reload(t('Drive.StarredCount', ids.length));
     case 'trash':
-      return act('/live/drive/trash', { ids }, r => t('Drive.Trashed', r.count));
+      return act(addr('/live/drive/trash'), { ids }, r => t('Drive.Trashed', r.count));
     case 'restore':
-      return act('/live/drive/restore', { ids }, r => t('Drive.Restored', r.count));
+      return act(addr('/live/drive/restore'), { ids }, r => t('Drive.Restored', r.count));
     case 'delete':
       if (!await window.MatUi.confirm(t('Drive.DeleteForever.Confirm', ids.length), { danger: true, ok: t('Drive.DeleteForever') })) return;
-      return act('/live/drive/delete', { ids }, () => t('Drive.Deleted'));
+      return act(addr('/live/drive/delete'), { ids }, () => t('Drive.Deleted'));
   }
 }
 
 async function emptyTrash() {
   const ids = items().map(i => i.id);
   if (!await window.MatUi.confirm(t('Drive.EmptyTrash.Confirm'), { danger: true, ok: t('Drive.EmptyTrash') })) return;
-  await act('/live/drive/delete', { ids }, () => t('Drive.Deleted'));
+  await act(addr('/live/drive/delete'), { ids }, () => t('Drive.Deleted'));
 }
 
 function download(ids, item) {
-  if (ids.length === 1 && item?.kind === 'file') location.assign(`/files/${ids[0]}/content?download=true`);
+  if (ids.length === 1 && item?.kind === 'file') location.assign(addr(`/files/${ids[0]}/content?download=true`));
   else if (ids.length === 1 && !item) {
     const row = root.querySelector(`[data-node="${ids[0]}"]`);
-    location.assign(row?.dataset.kind === 'file' ? `/files/${ids[0]}/content?download=true` : `/files/zip?ids=${ids.join(',')}`);
-  } else location.assign(`/files/zip?ids=${ids.join(',')}`);
+    location.assign(row?.dataset.kind === 'file' ? addr(`/files/${ids[0]}/content?download=true`) : addr(`/files/zip?ids=${ids.join(',')}`));
+  } else location.assign(addr(`/files/zip?ids=${ids.join(',')}`));
 }
 
 async function rename(item) {
   const name = await window.MatUi.prompt(t('Drive.Rename.Label'), { title: t('Drive.Rename'), value: item.name, ok: t('Drive.Rename') });
   if (!name || name === item.name) return;
-  await act('/live/drive/rename', { id: item.id, name }, r => t('Drive.Renamed', r.name));
+  await act(addr('/live/drive/rename'), { id: item.id, name }, r => t('Drive.Renamed', r.name));
 }
 
 // ---- the folder picker (move / copy in the drives, copy to a storage location) --------------------------------------------------
@@ -476,15 +476,15 @@ async function rename(item) {
 const sources = {
   drive: {
     label: 'Drive.Picker.Drive', icon: 'hard-drive',
-    places: () => request('GET', '/live/drive/drives'),
-    folders: (place, at) => request('GET', `/live/drive/tree?driveId=${place.id}${at ? '&parentId=' + at.id : ''}`),
-    create: (place, at, name) => request('POST', '/live/drive/folders', { driveId: place.id, parentId: at ? at.id : null, name }),
+    places: () => request('GET', addr('/live/drive/drives')),
+    folders: (place, at) => request('GET', addr(`/live/drive/tree?driveId=${place.id}${at ? '&parentId=' + at.id : ''}`)),
+    create: (place, at, name) => request('POST', addr('/live/drive/folders'), { driveId: place.id, parentId: at ? at.id : null, name }),
   },
   location: {
     label: 'Drive.Picker.Location', icon: 'server',
-    places: async () => (await request('GET', '/live/locations/targets')).filter(l => l.canEdit),
-    folders: (place, at) => request('GET', `/live/locations/${place.id}/folders?path=${encodeURIComponent(at ? at.path : '/')}`),
-    create: (place, at, name) => request('POST', `/live/locations/${place.id}/folders`, { path: at ? at.path : '/', name }),
+    places: async () => (await request('GET', addr('/live/locations/targets'))).filter(l => l.canEdit),
+    folders: (place, at) => request('GET', addr(`/live/locations/${place.id}/folders?path=${encodeURIComponent(at ? at.path : '/')}`)),
+    create: (place, at, name) => request('POST', addr(`/live/locations/${place.id}/folders`), { path: at ? at.path : '/', name }),
   },
 };
 
@@ -544,14 +544,14 @@ async function pick(action, ids) {
   });
   if (choice !== 'ok') return;
   if (toLocation) { await copyToLocation(ids, state.place, at(), [state.place.name, ...state.path.map(p => p.name)].join(' › ')); return; }
-  await act('/live/drive/' + action, { ids, driveId: state.place.id, parentId: at()?.id ?? null }, r => t(action === 'move' ? 'Drive.Moved' : 'Drive.Copied', r.count));
+  await act(addr('/live/drive/') + action, { ids, driveId: state.place.id, parentId: at()?.id ?? null }, r => t(action === 'move' ? 'Drive.Moved' : 'Drive.Copied', r.count));
 }
 
 /** Copies items (files and folders with everything in them) into a folder of a storage location; the list of the drive stays as it is. */
 async function copyToLocation(ids, place, folder, where) {
   const stop = busy(t('Drive.Busy.Copying'));
   try {
-    const r = await request('POST', `/live/locations/${place.id}/from-drive`, { ids, path: folder ? folder.path : '/' });
+    const r = await request('POST', addr(`/live/locations/${place.id}/from-drive`), { ids, path: folder ? folder.path : '/' });
     stop();
     toast(t('Drive.CopiedToLocation', r.count, where), 'success');
   } catch (e) {
@@ -582,12 +582,12 @@ async function preview(item) {
     next.hidden = index >= all.length - 1;
     // replaceChildren turns null into the text "null": only the buttons that apply go in
     tools.replaceChildren(...[
-      it.office ? el('a', { class: 'mat-btn mat-btn--primary mat-btn--sm', href: '/office/open/' + it.id, target: '_blank', rel: 'noopener' }, icon('external'), el('span', { text: t('Drive.OpenInOffice') })) : null,
-      it.text ? el('a', { class: 'mat-btn mat-btn--secondary mat-btn--sm', href: '/drive/edit/' + it.id }, icon('edit'), el('span', { text: t('Drive.EditText') })) : null,
-      el('a', { class: 'mat-btn mat-btn--secondary mat-btn--icon mat-btn--sm', href: `/files/${it.id}/content?download=true`, 'aria-label': t('Drive.Download'), 'data-tip': t('Drive.Download') }, icon('download')),
-      el('a', { class: 'mat-btn mat-btn--secondary mat-btn--icon mat-btn--sm', href: '/drive/item/' + it.id, 'aria-label': t('Drive.Details'), 'data-tip': t('Drive.Details') }, icon('info')),
+      it.office ? el('a', { class: 'mat-btn mat-btn--primary mat-btn--sm', href: addr('/office/open/') + it.id, target: '_blank', rel: 'noopener' }, icon('external'), el('span', { text: t('Drive.OpenInOffice') })) : null,
+      it.text ? el('a', { class: 'mat-btn mat-btn--secondary mat-btn--sm', href: addr('/drive/edit/') + it.id }, icon('edit'), el('span', { text: t('Drive.EditText') })) : null,
+      el('a', { class: 'mat-btn mat-btn--secondary mat-btn--icon mat-btn--sm', href: addr(`/files/${it.id}/content?download=true`), 'aria-label': t('Drive.Download'), 'data-tip': t('Drive.Download') }, icon('download')),
+      el('a', { class: 'mat-btn mat-btn--secondary mat-btn--icon mat-btn--sm', href: addr('/drive/item/') + it.id, 'aria-label': t('Drive.Details'), 'data-tip': t('Drive.Details') }, icon('info')),
     ].filter(Boolean));
-    const src = `/files/${it.id}/content`;
+    const src = addr(`/files/${it.id}/content`);
     stage.replaceChildren();
     switch (it.preview) {
       case 'image': stage.append(el('img', { src, alt: it.name, class: 'md-preview__image' })); break;
@@ -597,15 +597,15 @@ async function preview(item) {
       case 'text': {
         const pre = el('pre', { class: 'md-preview__text' }, el('code', { text: t('Drive.Loading') }));
         stage.append(pre);
-        request('GET', '/live/drive/text/' + it.id).then(r => { pre.firstChild.textContent = r.text; }).catch(e => { pre.firstChild.textContent = problem(e); });
+        request('GET', addr('/live/drive/text/') + it.id).then(r => { pre.firstChild.textContent = r.text; }).catch(e => { pre.firstChild.textContent = problem(e); });
         break;
       }
       default:
         stage.append(el('div', { class: 'md-preview__none' }, el('span', { class: 'md-ficon md-ficon--' + it.category }, icon('file', 'md-preview__big')),
           el('p', { text: t(it.office ? 'Drive.Preview.Office' : 'Drive.Preview.None') }),
           el('div', { class: 'mat-btn-row mat-btn-row--plain' },
-            it.office ? el('a', { class: 'mat-btn mat-btn--primary', href: '/office/open/' + it.id, target: '_blank', rel: 'noopener' }, icon('external'), el('span', { text: t('Drive.OpenInOffice') })) : null,
-            el('a', { class: 'mat-btn ' + (it.office ? 'mat-btn--secondary' : 'mat-btn--primary'), href: `/files/${it.id}/content?download=true` }, icon('download'), el('span', { text: t('Drive.Download') })))));
+            it.office ? el('a', { class: 'mat-btn mat-btn--primary', href: addr('/office/open/') + it.id, target: '_blank', rel: 'noopener' }, icon('external'), el('span', { text: t('Drive.OpenInOffice') })) : null,
+            el('a', { class: 'mat-btn ' + (it.office ? 'mat-btn--secondary' : 'mat-btn--primary'), href: addr(`/files/${it.id}/content?download=true`) }, icon('download'), el('span', { text: t('Drive.Download') })))));
     }
   };
 

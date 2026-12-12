@@ -1,6 +1,7 @@
 using MatDrive.Data;
 using MatDrive.Localization;
 using MatDrive.Services.Files;
+using MatDrive.Shell;
 using MatPlatform;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,7 +39,7 @@ public sealed record CleanUpResult(int Sessions, int Items, int Versions, int Up
 /// A broker such as Mattiverse may set the public address (<c>MAT_PUBLIC_URL</c>) and the address for the other apps (<c>MAT_INTERNAL_URL</c>): then those win
 /// and the stored values stay as they are (they come back when the variable goes).
 /// </summary>
-public sealed class InstanceService(AppDbContext db, AccountService accounts, BlobStore store, MatPlatformSettings platform)
+public sealed class InstanceService(AppDbContext db, MatDriveDb drive, AccountService accounts, BlobStore store, MatPlatformSettings platform)
 {
     /// <summary>The public address in force: <c>MAT_PUBLIC_URL</c>, else the stored one; null = the address of the request.</summary>
     public static string? PublicUrlOf(SystemSetting s, MatPlatformSettings platform) => platform.AppPublicUrl ?? NormalizePublicUrl(s.PublicUrl);
@@ -64,30 +65,33 @@ public sealed class InstanceService(AppDbContext db, AccountService accounts, Bl
 
     public async Task<InstanceSnapshot> SnapshotAsync(CancellationToken ct = default)
     {
-        var weekAgo = DateTime.UtcNow.AddDays(-7);
+        var n = await DriveHousekeeping.NumbersAsync(drive, ct);
         return new InstanceSnapshot(
             Users: await db.Users.CountAsync(u => u.IsActive, ct),
             Admins: await db.Users.CountAsync(u => u.IsActive && u.Role == UserRole.Admin, ct),
-            SharedDrives: await db.Drives.CountAsync(d => d.Kind == DriveKind.Shared, ct),
-            Files: await db.Nodes.CountAsync(n => n.Kind == NodeKind.File && !n.InTrash, ct),
-            Folders: await db.Nodes.CountAsync(n => n.Kind == NodeKind.Folder && !n.InTrash, ct),
-            UsedBytes: await db.Drives.SumAsync(d => d.UsedBytes, ct),
+            SharedDrives: n.SharedDrives,
+            Files: n.Files,
+            Folders: n.Folders,
+            UsedBytes: n.UsedBytes,
             FreeBytes: store.FreeSpace(),
-            SharedItems: await db.NodeShares.Select(s => s.NodeId).Distinct().CountAsync(ct),
-            Links: await db.ShareLinks.CountAsync(l => l.ExpiresDate == null || l.ExpiresDate > DateTime.UtcNow, ct),
-            Locations: await db.StorageLocations.CountAsync(l => l.IsActive, ct),
-            UploadsLast7Days: await db.Activities.CountAsync(a => a.Action == "upload" && a.OccurredDate >= weekAgo, ct),
-            InTrash: await db.Nodes.CountAsync(n => n.TrashedDate != null, ct),
-            LastActivityUtc: await db.Activities.MaxAsync(a => (DateTime?)a.OccurredDate, ct));
+            SharedItems: n.SharedItems,
+            Links: n.Links,
+            Locations: n.Locations,
+            UploadsLast7Days: n.UploadsLast7Days,
+            InTrash: n.InTrash,
+            LastActivityUtc: n.LastActivityUtc);
     }
 
     public Task<bool> AnyUserAsync() => accounts.AnyUserAsync();
 
     /// <summary>What the person of MatIdentity <paramref name="subject"/> uses of "My Drive" and MatDrive's own limit for it (null: the person is not known here).</summary>
-    public Task<(long Used, long? Limit)?> PersonalUsageAsync(string subject, CancellationToken ct = default) => Files.DriveService.PersonalUsageAsync(db, subject, ct);
+    public async Task<(long Used, long? Limit)?> PersonalUsageAsync(string subject, CancellationToken ct = default)
+        => await db.Users.AsNoTracking().Where(u => u.ExternalSubject == subject).Select(u => (long?)u.Id).FirstOrDefaultAsync(ct) is { } id
+            ? await DriveService.PersonalUsageAsync(drive, id, ct)
+            : null;
 
     /// <summary>What MatDrive knows of the bound office editor (the health check <c>office.edit</c>).</summary>
-    public Task<Office.OfficeStatus> OfficeStatusAsync(MatBinding office, CancellationToken ct = default) => Office.OfficeService.StatusAsync(db, office, ct);
+    public Task<Office.OfficeStatus> OfficeStatusAsync(MatBinding office, CancellationToken ct = default) => Office.OfficeService.StatusAsync(drive, ShellOfficeBindings.From(office), ct);
 
     /// <summary>Where the data is: <c>PostgreSQL host:port/database</c> (for the admin page; never in the platform API).</summary>
     public string DatabaseName()
@@ -106,7 +110,8 @@ public sealed class InstanceService(AppDbContext db, AccountService accounts, Bl
     public async Task<StorageSettings> StorageSettingsAsync()
     {
         var s = await accounts.SettingsAsync();
-        return new StorageSettings(s.RegistrationOpen, PublicUrlOf(s, platform), s.DefaultQuotaBytes, s.MaxUploadBytes, s.TrashDays, s.VersionDays,
+        var d = await DriveSettings.LoadAsync(drive);
+        return new StorageSettings(s.RegistrationOpen, PublicUrlOf(s, platform), d.DefaultQuotaBytes, d.MaxUploadBytes, d.TrashDays, d.VersionDays,
             AppsUrlOf(s, platform), platform.AppPublicUrl is not null, platform.AppInternalUrl is not null);
     }
 
@@ -155,6 +160,7 @@ public sealed class InstanceService(AppDbContext db, AccountService accounts, Bl
         }
 
         var s = await accounts.SettingsAsync();
+        var d = await DriveSettings.LoadAsync(drive);
         if (registrationOpen is { } open)
         {
             s.RegistrationOpen = open;
@@ -172,25 +178,26 @@ public sealed class InstanceService(AppDbContext db, AccountService accounts, Bl
 
         if (defaultQuotaBytes is { } q)
         {
-            s.DefaultQuotaBytes = q;
+            d.DefaultQuotaBytes = q;
         }
 
         if (maxUploadBytes is { } m)
         {
-            s.MaxUploadBytes = m;
+            d.MaxUploadBytes = m;
         }
 
         if (trashDays is { } t)
         {
-            s.TrashDays = t;
+            d.TrashDays = t;
         }
 
         if (versionDays is { } v)
         {
-            s.VersionDays = v;
+            d.VersionDays = v;
         }
 
         await db.SaveChangesAsync();
+        await drive.SaveChangesAsync();
         return null;
     }
 
@@ -204,51 +211,13 @@ public sealed class InstanceService(AppDbContext db, AccountService accounts, Bl
     public static bool IsPublicUrl(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
 
     /// <summary>
-    /// The housekeeping: ended sessions go; items that lie in the trash longer than its days are deleted for good (with their bytes); versions older than the days
+    /// The housekeeping: ended sessions go, then the drives' (<see cref="DriveHousekeeping.CleanUpAsync"/>): items that lie in the trash longer than its days are deleted for good (with their bytes); versions older than the days
     /// of the settings go (never the current one, never one marked to keep); broken uploads go; the used space of every drive is counted again.
     /// </summary>
     public async Task<CleanUpResult> CleanUpAsync(CancellationToken ct = default)
     {
-        var now = DateTime.UtcNow;
-        var settings = await accounts.SettingsAsync();
-        var sessions = await db.Sessions.Where(s => s.IsRevoked || s.ExpiresDate < now.AddDays(-1)).ExecuteDeleteAsync(ct);
-
-        var trashLimit = now.AddDays(-Math.Max(1, settings.TrashDays));
-        var expired = await db.Nodes.Where(n => n.TrashedDate != null && n.TrashedDate < trashLimit).ToListAsync(ct);
-        var items = 0;
-        foreach (var node in expired.OrderBy(n => n.Path.Length))
-        {
-            if (!await db.Nodes.AnyAsync(n => n.Id == node.Id, ct))
-            {
-                continue; // gone with a folder above it
-            }
-
-            foreach (var blob in await NodeService.RemoveSubtreeAsync(db, node, ct))
-            {
-                store.Delete(blob);
-            }
-
-            items++;
-        }
-
-        var versions = 0;
-        if (settings.VersionDays > 0)
-        {
-            var limit = now.AddDays(-settings.VersionDays);
-            var old = await db.NodeVersions
-                .Where(v => !v.KeepForever && v.CreateDate < limit && db.Nodes.IgnoreQueryFilters().Any(n => n.Id == v.NodeId && n.CurrentVersionId != v.Id))
-                .Select(v => new { v.Id, v.BlobId }).ToListAsync(ct);
-            foreach (var v in old)
-            {
-                await db.NodeVersions.Where(x => x.Id == v.Id).ExecuteDeleteAsync(ct);
-                store.Delete(v.BlobId);
-                versions++;
-            }
-        }
-
-        var uploads = await db.UploadSessions.Where(u => u.ExpiresDate < now).ExecuteDeleteAsync(ct);
-        uploads += store.CleanTemp();
-        await DriveService.RecountAsync(db, ct);
-        return new CleanUpResult(sessions, items, versions, uploads);
+        var sessions = await db.Sessions.Where(x => x.IsRevoked || x.ExpiresDate < DateTime.UtcNow.AddDays(-1)).ExecuteDeleteAsync(ct);
+        var files = await DriveHousekeeping.CleanUpAsync(drive, store, ct);
+        return new CleanUpResult(sessions, files.Items, files.Versions, files.Uploads);
     }
 }

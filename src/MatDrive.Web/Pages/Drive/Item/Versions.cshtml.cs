@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MatDrive.Pages.Drive.Item;
 
 /// <summary>The tab "Versions" of a file: every state with who made it and where it came from; download, restore, keep for good, delete (not the current one).</summary>
-public sealed class VersionsModel(AppDbContext db, BlobStore store) : ItemPageModel(db)
+public sealed class VersionsModel(MatDriveDb db, BlobStore store) : ItemPageModel(db)
 {
     public IReadOnlyList<VersionRow> Items { get; private set; } = [];
 
@@ -26,11 +26,11 @@ public sealed class VersionsModel(AppDbContext db, BlobStore store) : ItemPageMo
         if (!await FileService.RestoreVersionAsync(Db, store, Actor.Of(UserId), id, versionId))
         {
             FlashError(Text.T("Versions.RestoreFailed"));
-            return LocalRedirect($"/drive/item/{id}/versions");
+            return LocalRedirect(Where.At($"/drive/item/{id}/versions"));
         }
 
         Flash(Text.T("Versions.Restored"));
-        return LocalRedirect($"/drive/item/{id}/versions");
+        return LocalRedirect(Where.At($"/drive/item/{id}/versions"));
     }
 
     public async Task<IActionResult> OnPostKeepAsync(long id, long versionId, bool keep)
@@ -41,7 +41,7 @@ public sealed class VersionsModel(AppDbContext db, BlobStore store) : ItemPageMo
         }
 
         Flash(Text.T(keep ? "Versions.Kept" : "Versions.NotKept"));
-        return LocalRedirect($"/drive/item/{id}/versions");
+        return LocalRedirect(Where.At($"/drive/item/{id}/versions"));
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(long id, long versionId)
@@ -53,6 +53,6 @@ public sealed class VersionsModel(AppDbContext db, BlobStore store) : ItemPageMo
 
         store.Delete(blob);
         Flash(Text.T("Versions.Deleted"));
-        return LocalRedirect($"/drive/item/{id}/versions");
+        return LocalRedirect(Where.At($"/drive/item/{id}/versions"));
     }
 }

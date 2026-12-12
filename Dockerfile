@@ -12,6 +12,7 @@ WORKDIR /src
 
 # Restore first (better layer caching).
 COPY ["global.json", "Directory.Build.props", "./"]
+COPY ["src/MatDrive.Web/MatDrive.Web.csproj", "src/MatDrive.Web/"]
 COPY ["src/MatDrive/MatDrive.csproj", "src/MatDrive/"]
 RUN dotnet restore "src/MatDrive/MatDrive.csproj"
 

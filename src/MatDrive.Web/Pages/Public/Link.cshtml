@@ -2,7 +2,7 @@
 @model MatDrive.Pages.Public.LinkModel
 @using MatDrive.Services.Files
 @{
-    Layout = "_LayoutAuth";
+    Layout = DriveHost.PlainLayout;
     ViewData["Title"] = Model.Locked ? L["Links.Protected"].Value : Model.Current.Name;
     ViewData["AuthClass"] = Model.Locked ? null : "md-public-wrap";
 }
@@ -16,7 +16,7 @@
             <p class="mat-muted">@L["Links.Protected.Text"]</p>
         </div>
         <form class="mat-form" method="post" novalidate>
-            <partial name="_FormSummary" model="ViewData.ModelState" />
+            <partial name="_DriveFormSummary" model="ViewData.ModelState" />
             <md-field name="Password" kind="password" label="@L["Links.Password"]" required autocomplete="current-password" autofocus msg-required="@L["Links.Password.Required"]" />
             <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@Ui.Icon("lock")<span>@L["Links.Unlock"]</span></button>
         </form>
@@ -76,7 +76,7 @@ else
             <div class="mat-list">
                 @if (Model.Listing.Items.Count == 0)
                 {
-                    <partial name="_Empty" model="@(new EmptyStateModel("folder-open", L["Drive.Folder.Empty"].Value, L["Links.FolderEmpty"].Value, true))" />
+                    <partial name="_DriveEmpty" model="@(new EmptyStateModel("folder-open", L["Drive.Folder.Empty"].Value, L["Links.FolderEmpty"].Value, true))" />
                 }
                 else
                 {
@@ -124,5 +124,5 @@ else
 }
 
 @section Scripts {
-    <script src="~/js/link.js" asp-append-version="true"></script>
+    <script src="~/_content/MatDrive.Web/js/link.js" asp-append-version="true"></script>
 }

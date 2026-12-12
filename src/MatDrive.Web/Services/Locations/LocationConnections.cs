@@ -42,12 +42,12 @@ public sealed class LocationConnections : IDisposable
     private readonly IHttpClientFactory _http;
     private readonly ConcurrentDictionary<long, LocationStatus> _status = new();
 
-    public LocationConnections(IDataProtectionProvider protection, IHttpClientFactory http, IConfiguration configuration)
+    public LocationConnections(IDataProtectionProvider protection, IHttpClientFactory http, Hosting.DriveOptions options)
     {
         _protector = protection.CreateProtector("MatDrive.Locations.Secrets");
         _http = http;
-        StorageRoot = Path.GetFullPath(configuration["StorageRoot"] is { Length: > 0 } root ? root : "/storage");
-        DataDirectory = Path.GetFullPath(configuration["DataDirectory"] ?? "/data");
+        StorageRoot = Path.GetFullPath(options.StorageRoot is { Length: > 0 } root ? root : "/storage");
+        DataDirectory = Path.GetFullPath(options.DataDirectory);
         Sftp = new ConnectionPool<SftpClient>(c => c.IsConnected, c => c.Dispose());
         Ftp = new ConnectionPool<AsyncFtpClient>(c => c.IsConnected, c => c.Dispose());
         Smb = new ConnectionPool<SmbSession>(s => s.IsAlive, s => s.Dispose());

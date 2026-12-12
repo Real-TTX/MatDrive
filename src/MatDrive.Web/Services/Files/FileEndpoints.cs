@@ -37,7 +37,7 @@ public static class FileEndpoints
     public static void MapFileEndpoints(this IEndpointRouteBuilder app)
     {
         // ---- content ----------------------------------------------------------------------------------------------------------
-        app.MapGet("/files/{id:long}/content", async (long id, long? v, bool? download, HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        app.MapGet("/files/{id:long}/content", async (long id, long? v, bool? download, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var file = await FileService.OpenAsync(db, store, Actor.Of(me.RequiredId), id, v, http.RequestAborted);
             if (file is null)
@@ -53,7 +53,7 @@ public static class FileEndpoints
             return Serve(http, file, download == true);
         });
 
-        app.MapGet("/files/zip", async (string ids, HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        app.MapGet("/files/zip", async (string ids, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var list = ParseIds(ids);
             var zip = await FileService.ZipAsync(db, store, Actor.Of(me.RequiredId), list, http.RequestAborted);
@@ -69,7 +69,7 @@ public static class FileEndpoints
         // ---- the explorer -----------------------------------------------------------------------------------------------------
         var live = app.MapGroup("/live/drive").AddEndpointFilter(Antiforgery);
 
-        live.MapPost("/upload", async (HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        live.MapPost("/upload", async (HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var form = await http.Request.ReadFormAsync(http.RequestAborted);
             if (!long.TryParse(form["driveId"], out var driveId))
@@ -98,55 +98,55 @@ public static class FileEndpoints
             return Results.Json(results, Json);
         }).DisableRequestSizeLimitFor();
 
-        live.MapPost("/uploads", async (StartUploadRequest body, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapPost("/uploads", async (StartUploadRequest body, HttpContext http, MatDriveDb db, CurrentPerson me) =>
         {
             var started = await FileService.StartUploadAsync(db, Actor.Of(me.RequiredId), body.DriveId, body.ParentId, body.Path ?? string.Empty, body.Size, http.RequestAborted);
             return started.NotAllowed ? Results.NotFound() : started.Ok ? Results.Json(new { token = started.Value!.Token }, Json) : Problem(started.Error);
         });
 
-        live.MapPut("/uploads/{token:guid}", async (Guid token, long offset, HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        live.MapPut("/uploads/{token:guid}", async (Guid token, long offset, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var appended = await FileService.AppendUploadAsync(db, store, me.RequiredId, token, offset, http.Request.Body, http.RequestAborted);
             return appended.NotAllowed ? Results.NotFound() : appended.Ok ? Results.Json(new { received = appended.Value }, Json) : Problem(appended.Error);
         }).DisableRequestSizeLimitFor();
 
-        live.MapPost("/uploads/{token:guid}/finish", async (Guid token, string? mode, HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        live.MapPost("/uploads/{token:guid}/finish", async (Guid token, string? mode, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var done = await FileService.FinishUploadAsync(db, store, me.RequiredId, token, mode == "keep" ? UploadMode.KeepBoth : UploadMode.NewVersion, http.RequestAborted);
             return done.NotAllowed ? Results.NotFound() : done.Ok ? Results.Json(new { id = done.Value!.Id, name = done.Value.Name }, Json) : Problem(done.Error);
         });
 
-        live.MapPost("/folders", async (FolderRequest body, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapPost("/folders", async (FolderRequest body, HttpContext http, MatDriveDb db, CurrentPerson me) =>
         {
             var made = await NodeService.CreateFolderAsync(db, Actor.Of(me.RequiredId), body.DriveId, body.ParentId, body.Name ?? string.Empty, http.RequestAborted);
             return made.NotAllowed ? Results.NotFound() : made.Ok ? Results.Json(new { id = made.Value!.Id, name = made.Value.Name }, Json) : Problem(made.Error);
         });
 
-        live.MapPost("/rename", async (NameRequest body, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapPost("/rename", async (NameRequest body, HttpContext http, MatDriveDb db, CurrentPerson me) =>
         {
             var renamed = await NodeService.RenameAsync(db, Actor.Of(me.RequiredId), body.Id, body.Name ?? string.Empty, http.RequestAborted);
             return renamed.NotAllowed ? Results.NotFound() : renamed.Ok ? Results.Json(new { name = renamed.Value!.Name }, Json) : Problem(renamed.Error);
         });
 
-        live.MapPost("/move", async (TargetRequest body, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapPost("/move", async (TargetRequest body, HttpContext http, MatDriveDb db, CurrentPerson me) =>
         {
             var moved = await NodeService.MoveAsync(db, Actor.Of(me.RequiredId), body.Ids ?? [], body.DriveId, body.ParentId, http.RequestAborted);
             return moved.NotAllowed ? Results.NotFound() : moved.Ok ? Results.Json(new { count = moved.Value }, Json) : Problem(moved.Error);
         });
 
-        live.MapPost("/copy", async (TargetRequest body, HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        live.MapPost("/copy", async (TargetRequest body, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var copied = await NodeService.CopyAsync(db, store, Actor.Of(me.RequiredId), body.Ids ?? [], body.DriveId, body.ParentId, http.RequestAborted);
             return copied.NotAllowed ? Results.NotFound() : copied.Ok ? Results.Json(new { count = copied.Value }, Json) : Problem(copied.Error);
         });
 
-        live.MapPost("/trash", async (IdsRequest body, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapPost("/trash", async (IdsRequest body, HttpContext http, MatDriveDb db, CurrentPerson me) =>
             Results.Json(new { count = await NodeService.TrashAsync(db, Actor.Of(me.RequiredId), body.Ids ?? [], http.RequestAborted) }, Json));
 
-        live.MapPost("/restore", async (IdsRequest body, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapPost("/restore", async (IdsRequest body, HttpContext http, MatDriveDb db, CurrentPerson me) =>
             Results.Json(new { count = await NodeService.RestoreAsync(db, Actor.Of(me.RequiredId), body.Ids ?? [], http.RequestAborted) }, Json));
 
-        live.MapPost("/delete", async (IdsRequest body, HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        live.MapPost("/delete", async (IdsRequest body, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var blobs = await NodeService.DeleteForeverAsync(db, Actor.Of(me.RequiredId), body.Ids ?? [], http.RequestAborted);
             foreach (var blob in blobs)
@@ -157,23 +157,23 @@ public static class FileEndpoints
             return Results.Json(new { count = blobs.Count }, Json);
         });
 
-        live.MapPost("/star", async (StarRequest body, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapPost("/star", async (StarRequest body, HttpContext http, MatDriveDb db, CurrentPerson me) =>
             await NodeService.StarAsync(db, me.RequiredId, body.Id, body.Starred, http.RequestAborted) ? Results.NoContent() : Results.NotFound());
 
-        live.MapPost("/unzip", async (NameRequest body, HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        live.MapPost("/unzip", async (NameRequest body, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var folder = await FileService.UnzipAsync(db, store, Actor.Of(me.RequiredId), body.Id, http.RequestAborted);
             return folder.NotAllowed ? Results.NotFound() : folder.Ok ? Results.Json(new { id = folder.Value!.Id, name = folder.Value.Name }, Json) : Problem(folder.Error);
         });
 
         // the folders of a drive for the "Move to" picker (one level at a time)
-        live.MapGet("/tree", async (long driveId, long? parentId, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapGet("/tree", async (long driveId, long? parentId, HttpContext http, MatDriveDb db, CurrentPerson me) =>
         {
             var page = await NodeService.ListFolderAsync(db, Actor.Of(me.RequiredId), driveId, parentId, new NodeQuery(null, "folder", "name", false, 1, 500), http.RequestAborted);
             return page is null ? Results.NotFound() : Results.Json(page.Items.Select(n => new { n.Id, n.Name, n.Colour }), Json);
         });
 
-        live.MapGet("/drives", async (HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapGet("/drives", async (HttpContext http, MatDriveDb db, CurrentPerson me) =>
         {
             var mine = await DriveService.MyDriveAsync(db, me.RequiredId, http.RequestAborted);
             var shared = await DriveService.SharedDrivesAsync(db, me.RequiredId, http.RequestAborted);
@@ -182,7 +182,7 @@ public static class FileEndpoints
             return Results.Json(list, Json);
         });
 
-        live.MapGet("/details/{id:long}", async (long id, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapGet("/details/{id:long}", async (long id, HttpContext http, MatDriveDb db, CurrentPerson me) =>
         {
             var actor = Actor.Of(me.RequiredId);
             var access = await DriveAccess.FindAsync(db, actor, id, trashed: true, ct: http.RequestAborted);
@@ -208,14 +208,14 @@ public static class FileEndpoints
         });
 
         // ---- the text editor --------------------------------------------------------------------------------------------------
-        live.MapGet("/text/{id:long}", async (long id, HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        live.MapGet("/text/{id:long}", async (long id, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var read = await FileService.ReadTextAsync(db, store, Actor.Of(me.RequiredId), id, http.RequestAborted);
             http.Response.Headers.CacheControl = "no-store";
             return read.NotAllowed ? Results.NotFound() : read.Ok ? Results.Json(new { text = read.Value.Text, etag = read.Value.ETag, name = read.Value.Node.Name }, Json) : Problem(read.Error);
         });
 
-        live.MapPut("/text/{id:long}", async (long id, TextRequest body, HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        live.MapPut("/text/{id:long}", async (long id, TextRequest body, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var (status, etag) = await FileService.SaveTextAsync(db, store, Actor.Of(me.RequiredId), id, body.Text ?? string.Empty, body.ETag, http.RequestAborted);
             return status switch
@@ -229,7 +229,7 @@ public static class FileEndpoints
         });
 
         // a new version of a file from a file of the device (the tab "Versions")
-        live.MapPut("/version/{id:long}", async (long id, HttpContext http, AppDbContext db, BlobStore store, CurrentUser me) =>
+        live.MapPut("/version/{id:long}", async (long id, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {
             var (status, node, version) = await FileService.WriteAsync(db, store, Actor.Of(me.RequiredId), id, http.Request.Body, "upload", ct: http.RequestAborted);
             return status switch
@@ -242,7 +242,7 @@ public static class FileEndpoints
         }).DisableRequestSizeLimitFor();
 
         // the suggestions of the search in the top bar (MatUi search: groups of items)
-        live.MapGet("/suggest", async (string? q, int? limit, HttpContext http, AppDbContext db, CurrentUser me) =>
+        live.MapGet("/suggest", async (string? q, int? limit, HttpContext http, MatDriveDb db, CurrentPerson me, Hosting.DriveOptions where) =>
         {
             var text = (q ?? string.Empty).Trim();
             if (text.Length < 2)
@@ -255,7 +255,7 @@ public static class FileEndpoints
             {
                 title = n.Name,
                 text = n.Location ?? Text.T("Drive.My"),
-                href = n.IsFolder ? $"/drive/folder/{n.Id}" : $"/drive/item/{n.Id}",
+                href = where.At(n.IsFolder ? $"/drive/folder/{n.Id}" : $"/drive/item/{n.Id}"),
                 icon = FileTypes.IconOf(n.Category),
                 kind = n.Category,
                 id = n.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -264,16 +264,16 @@ public static class FileEndpoints
         });
 
         // ---- MatOffice ----------------------------------------------------------------------------------------------------------
-        live.MapPost("/office/new", async (OfficeNewRequest body, HttpContext http, AppDbContext db, BlobStore store, MatPlatform.MatBindings bindings, IHttpClientFactory clients, CurrentUser me) =>
+        live.MapPost("/office/new", async (OfficeNewRequest body, HttpContext http, MatDriveDb db, BlobStore store, Hosting.IOfficeBindings bindings, IHttpClientFactory clients, CurrentPerson me, Hosting.DriveOptions where) =>
         {
-            var office = await bindings.GetAsync(OfficeService.Capability, http.RequestAborted);
-            var made = await OfficeService.CreateAsync(db, store, clients.CreateClient("office"), office, Actor.Of(me.RequiredId), body.DriveId, body.ParentId, body.Kind ?? string.Empty, Languages.Current, http.RequestAborted);
-            return made.NotAllowed ? Results.NotFound() : made.Ok ? Results.Json(new { id = made.Value!.Id, name = made.Value.Name, open = $"/office/open/{made.Value.Id}" }, Json) : Problem(made.Error);
+            var office = await bindings.GetAsync(http.RequestAborted);
+            var made = await OfficeService.CreateAsync(db, store, clients.CreateClient(OfficeService.HttpClientName), office, Actor.Of(me.RequiredId), body.DriveId, body.ParentId, body.Kind ?? string.Empty, Languages.Current, http.RequestAborted);
+            return made.NotAllowed ? Results.NotFound() : made.Ok ? Results.Json(new { id = made.Value!.Id, name = made.Value.Name, open = where.At($"/office/open/{made.Value.Id}") }, Json) : Problem(made.Error);
         });
 
         // the file API for MatOffice: the token of the session is the right (checked against the person again on every call)
         var office = app.MapGroup("/api/v1/office/files/{id:long}/content").AllowAnonymous();
-        office.MapGet(string.Empty, async (long id, HttpContext http, AppDbContext db, BlobStore store, IDataProtectionProvider protection) =>
+        office.MapGet(string.Empty, async (long id, HttpContext http, MatDriveDb db, BlobStore store, IDataProtectionProvider protection) =>
         {
             if (OfficeService.ReadToken(protection, Bearer(http), id) is not { } token)
             {
@@ -284,7 +284,7 @@ public static class FileEndpoints
             return file is null ? Results.NotFound() : Serve(http, file, download: true);
         });
 
-        office.MapPut(string.Empty, async (long id, HttpContext http, AppDbContext db, BlobStore store, IDataProtectionProvider protection) =>
+        office.MapPut(string.Empty, async (long id, HttpContext http, MatDriveDb db, BlobStore store, IDataProtectionProvider protection) =>
         {
             if (OfficeService.ReadToken(protection, Bearer(http), id) is not { } token)
             {
@@ -355,8 +355,8 @@ public static class FileEndpoints
         return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : null;
     }
 
-    private static async Task<string> Owners(AppDbContext db, long ownerId, CancellationToken ct)
-        => await db.Users.IgnoreQueryFilters().Where(u => u.Id == ownerId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) ?? string.Empty;
+    private static async Task<string> Owners(MatDriveDb db, long ownerId, CancellationToken ct)
+        => await db.People.IgnoreQueryFilters().Where(u => u.Id == ownerId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) ?? string.Empty;
 
     private static IResult Problem(string? error) => Results.Json(new { error }, Json, statusCode: StatusCodes.Status422UnprocessableEntity);
 

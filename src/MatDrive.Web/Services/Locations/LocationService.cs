@@ -58,7 +58,7 @@ public static partial class LocationService
     // ---- opening ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>The location with the role of the person and its provider, or null when they may not (or it is switched off).</summary>
-    public static async Task<LocationContext?> OpenAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, AccessRole minimum = AccessRole.Viewer, CancellationToken ct = default)
+    public static async Task<LocationContext?> OpenAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, AccessRole minimum = AccessRole.Viewer, CancellationToken ct = default)
     {
         if (await LocationAccess.FindAsync(db, userId, locationId, minimum, ct) is not { } found)
         {
@@ -79,7 +79,7 @@ public static partial class LocationService
     // ---- browsing -----------------------------------------------------------------------------------------------------------------
 
     /// <summary>A folder: its entries filtered, sorted (folders first) and paged; null when the person may not see the location.</summary>
-    public static async Task<LocationFolder?> BrowseAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? path, LocationQuery q, CancellationToken ct = default)
+    public static async Task<LocationFolder?> BrowseAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? path, LocationQuery q, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, ct: ct);
         if (context is null)
@@ -139,7 +139,7 @@ public static partial class LocationService
     }
 
     /// <summary>The sub-folders of a folder (the pickers of "Move to" and "Copy to").</summary>
-    public static async Task<Outcome<IReadOnlyList<LocationEntry>>> FoldersAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? path, CancellationToken ct = default)
+    public static async Task<Outcome<IReadOnlyList<LocationEntry>>> FoldersAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? path, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, ct: ct);
         if (context is null)
@@ -156,7 +156,7 @@ public static partial class LocationService
     }
 
     /// <summary>A file to download or preview.</summary>
-    public static async Task<Outcome<LocationFile>> FileAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? path, CancellationToken ct = default)
+    public static async Task<Outcome<LocationFile>> FileAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? path, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, ct: ct);
         if (context is null)
@@ -183,7 +183,7 @@ public static partial class LocationService
     /// An upload into a location: <paramref name="path"/> is the folder and the relative path of the file (an upload of a folder: <c>photos/2026/a.jpg</c>; the
     /// folders are made as needed). The bytes are streamed (never held in memory) into a temporary name and renamed when they are complete.
     /// </summary>
-    public static async Task<LocationWrite> UploadAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? folder, string? relativePath, Stream content,
+    public static async Task<LocationWrite> UploadAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? folder, string? relativePath, Stream content,
         long? length, LocationConflict conflict, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, AccessRole.Editor, ct);
@@ -240,7 +240,7 @@ public static partial class LocationService
     /// Which files of an upload are there already, asked once before the first byte goes out (the browser then asks the person: replace, keep both, skip). Each
     /// folder is listed once; names are compared without case (a share of Windows does not tell them apart). At most <see cref="MaxExistsCheck"/> paths.
     /// </summary>
-    public static async Task<Outcome<IReadOnlyList<string>>> ExistingAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? folder,
+    public static async Task<Outcome<IReadOnlyList<string>>> ExistingAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? folder,
         IReadOnlyList<string> relativePaths, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, AccessRole.Editor, ct);
@@ -291,7 +291,7 @@ public static partial class LocationService
     /// <summary>The most paths <see cref="ExistingAsync"/> looks at (an upload of a large folder: the rest is checked file by file while it arrives).</summary>
     public const int MaxExistsCheck = 20_000;
 
-    public static async Task<Outcome<LocationEntry>> CreateFolderAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? parent, string? name, CancellationToken ct = default)
+    public static async Task<Outcome<LocationEntry>> CreateFolderAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? parent, string? name, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, AccessRole.Editor, ct);
         if (context is null)
@@ -318,7 +318,7 @@ public static partial class LocationService
         });
     }
 
-    public static async Task<Outcome<LocationEntry>> RenameAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? path, string? name, CancellationToken ct = default)
+    public static async Task<Outcome<LocationEntry>> RenameAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? path, string? name, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, AccessRole.Editor, ct);
         if (context is null)
@@ -359,7 +359,7 @@ public static partial class LocationService
     }
 
     /// <summary>Deletes files and folders for good (a location has no trash); answers how many.</summary>
-    public static async Task<Outcome<int>> DeleteAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, IReadOnlyList<string> paths, CancellationToken ct = default)
+    public static async Task<Outcome<int>> DeleteAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, IReadOnlyList<string> paths, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, AccessRole.Editor, ct);
         if (context is null)
@@ -390,7 +390,7 @@ public static partial class LocationService
     // ---- text ---------------------------------------------------------------------------------------------------------------------
 
     /// <summary>The text of a file for the editor (UTF-8, at most 5 MB) with its ETag.</summary>
-    public static async Task<Outcome<(string Text, string ETag, LocationEntry Entry, bool CanEdit)>> ReadTextAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? path, CancellationToken ct = default)
+    public static async Task<Outcome<(string Text, string ETag, LocationEntry Entry, bool CanEdit)>> ReadTextAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? path, CancellationToken ct = default)
     {
         var file = await FileAsync(db, connections, userId, locationId, path, ct);
         if (!file.Ok)
@@ -414,7 +414,7 @@ public static partial class LocationService
     }
 
     /// <summary>Saves the text of the editor; refuses (Conflict) when the file changed since <paramref name="etag"/>.</summary>
-    public static async Task<(LocationSave Status, string? ETag, string? Error)> SaveTextAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? path, string text, string? etag, CancellationToken ct = default)
+    public static async Task<(LocationSave Status, string? ETag, string? Error)> SaveTextAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? path, string text, string? etag, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, AccessRole.Editor, ct);
         if (context is null)
@@ -460,7 +460,7 @@ public static partial class LocationService
 
     // ---- properties ---------------------------------------------------------------------------------------------------------------
 
-    public static async Task<Outcome<LocationProperties>> PropertiesAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? path, CancellationToken ct = default)
+    public static async Task<Outcome<LocationProperties>> PropertiesAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? path, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, ct: ct);
         if (context is null)
@@ -494,7 +494,7 @@ public static partial class LocationService
     }
 
     /// <summary>Sets the rwx bits of an entry (local on Linux, SFTP, FTP with SITE CHMOD).</summary>
-    public static async Task<Outcome<LocationPermissions>> SetPermissionsAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? path, int mode, CancellationToken ct = default)
+    public static async Task<Outcome<LocationPermissions>> SetPermissionsAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? path, int mode, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, AccessRole.Editor, ct);
         if (context is null)
@@ -616,7 +616,7 @@ public static partial class LocationService
     }
 
     /// <summary>An entry of the activity log: the action "location", the name of the location as the target, what was done and where as the detail.</summary>
-    internal static async Task LogAsync(AppDbContext db, long userId, LocationContext context, string what, string path, string? extra = null, CancellationToken ct = default)
+    internal static async Task LogAsync(MatDriveDb db, long userId, LocationContext context, string what, string path, string? extra = null, CancellationToken ct = default)
     {
         var detail = what + " " + PathGuard.Display(path) + (extra is null ? string.Empty : " " + extra);
         ActivityLog.Add(db, userId, "location", detail: detail, target: context.Location.Name);

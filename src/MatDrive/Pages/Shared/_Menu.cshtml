@@ -2,7 +2,7 @@
 @inject CurrentUser Me
 @*
     The menus (SHELL-01 .. SHELL-19): one panel per menu of the switcher at the foot (SHELL-15), the one of the page shown.
-    - drive:    New (a menu), My Drive, the shared drives, shared with me, recent, starred, trash, the storage locations, the space used
+    - drive:    the product's menu (_MatDriveMenu of MatDrive.Web): New, My Drive, the shared drives, shared with me, recent, starred, trash, the storage locations, the space
     - settings: profile, password, app passwords (WebDAV), my data
     - admin:    users, storage locations, connections, activity, system (administrators only)
     A page names what it shows: ViewData["NavKey"] ("my", "shared", "recent", "starred", "trash", "drive-12", "location-3").
@@ -15,70 +15,10 @@
     bool Under(string prefix) => path.Equals(prefix, StringComparison.OrdinalIgnoreCase) || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase);
     string Cls(bool active) => "mat-nav__item" + (active ? " is-active" : string.Empty);
     string Cur(bool active) => active ? "page" : null!;
-    string Badge(int n) => n > 99 ? "99+" : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 <nav class="mat-nav__scroll" aria-label="@L["Shell.Area.Drive"]" data-nav-panel="drive" hidden="@(Model.Area != "drive")">
-    <ul class="mat-nav__list">
-        <li>
-            <button type="button" class="mat-nav__item mat-nav__item--primary" data-menu-toggle="new-menu" aria-haspopup="menu" aria-expanded="false" data-new-button>@Ui.Icon("plus")<span>@L["Drive.New"]</span></button>
-        </li>
-        <li><a class="@Cls(key == "my")" href="/drive" aria-current="@Cur(key == "my")">@Ui.Icon("hard-drive")<span>@L["Drive.My"]</span></a></li>
-        <li><a class="@Cls(key == "shared")" href="/drive/shared" aria-current="@Cur(key == "shared")">@Ui.Icon("users")<span>@L["Drive.SharedWithMe"]</span></a></li>
-        <li><a class="@Cls(key == "recent")" href="/drive/recent" aria-current="@Cur(key == "recent")">@Ui.Icon("clock")<span>@L["Drive.Recent"]</span></a></li>
-        <li><a class="@Cls(key == "starred")" href="/drive/starred" aria-current="@Cur(key == "starred")">@Ui.Icon("star")<span>@L["Drive.Starred"]</span></a></li>
-        <li><a class="@Cls(key == "trash")" href="/drive/trash" aria-current="@Cur(key == "trash")">@Ui.Icon("trash")<span>@L["Drive.Trash"]</span>@if (m.Trash > 0) { <span class="mat-nav__badge mat-nav__badge--plain">@Badge(m.Trash)</span> }</a></li>
-
-        <li class="mat-nav__group mat-nav__group--action" role="presentation">
-            <span class="mat-nav__group-title">@L["Drive.SharedDrives"]</span>
-            <a class="mat-nav__group-action" href="/drives" aria-label="@L["Drives.Manage"]" aria-current="@Cur(Under("/drives"))">@Ui.Icon("settings")</a>
-        </li>
-        @if (m.SharedDrives.Count == 0)
-        {
-            <li><a class="@Cls(Under("/drives"))" href="/drives/edit">@Ui.Icon("plus")<span>@L["Drives.New"]</span></a></li>
-        }
-        @foreach (var d in m.SharedDrives)
-        {
-            var on = key == "drive-" + d.Id;
-            <li><a class="@Cls(on)" href="/drive/shared-drive/@d.Id" aria-current="@Cur(on)"><svg class="mat-icon" data-colour="@d.Colour" aria-hidden="true" focusable="false"><use href="#mat-i-shared-drive"></use></svg><span>@d.Name</span></a></li>
-        }
-
-        @if (m.Locations.Count > 0)
-        {
-            <li class="mat-nav__group" role="presentation">@L["Locations.Title"]</li>
-            @* the reachability of the last check (MatDrive.Services.Locations.LocationMonitor): a green dot for a server that answers, a red cross for one that does not *@
-            var reach = Context.RequestServices.GetRequiredService<MatDrive.Services.Locations.LocationConnections>();
-            @foreach (var l in m.Locations)
-            {
-                var on = key == "location-" + l.Id;
-                var status = reach.StatusOf(l.Id);
-                <li>
-                    <a class="@Cls(on)" href="/locations/@l.Id" aria-current="@Cur(on)">@Ui.Icon(l.Kind == LocationKind.Local ? "server" : "network")<span>@l.Name</span>
-                        @if (status is { Reachable: false })
-                        {
-                            <span class="mat-nav__badge mat-nav__badge--error" role="img" aria-label="@L["Locations.Unreachable"]" title="@status.Message">✕</span>
-                        }
-                        else if (status is { Reachable: true } && l.Kind != LocationKind.Local)
-                        {
-                            <span class="mat-nav__badge mat-nav__badge--dot mat-nav__badge--ok" role="img" aria-label="@L["Locations.Reachable"]" title="@L["Locations.Reachable"]"></span>
-                        }
-                    </a>
-                </li>
-            }
-        }
-    </ul>
-
-    @* the space of My Drive *@
-    <div class="md-usage">
-        @if (m.Usage.Quota is { } quota)
-        {
-            <div class="mat-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@(Math.Round(m.Usage.Share * 100))" aria-label="@L["Drive.Storage"]"><span class="mat-meter__fill" data-value="@(Math.Round(m.Usage.Share * 100))" data-tone="@(m.Usage.Share > 0.9 ? "error" : m.Usage.Share > 0.75 ? "warn" : null)"></span></div>
-            <a class="md-usage__text" href="/drive/storage">@L["Drive.UsedOf", Ui.Bytes(m.Usage.Used), Ui.Bytes(quota)]</a>
-        }
-        else
-        {
-            <a class="md-usage__text" href="/drive/storage">@L["Drive.Used", Ui.Bytes(m.Usage.Used)]</a>
-        }
-    </div>
+    @* the product's own menu (MatDrive.Web: Pages/Shared/_MatDriveMenu) *@
+    <partial name="_MatDriveMenu" model="m" />
 </nav>
 
 <nav class="mat-nav__scroll" aria-label="@L["Settings.Title"]" data-nav-panel="settings" hidden="@(Model.Area != "settings")">

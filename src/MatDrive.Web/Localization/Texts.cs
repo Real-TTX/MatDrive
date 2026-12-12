@@ -16,7 +16,25 @@ public sealed class SharedResource;
 /// </summary>
 public static class TextCatalog
 {
-    private static readonly Lazy<FrozenDictionary<string, FrozenDictionary<string, string>>> All = new(Load);
+    private static readonly List<Assembly> Sources = [typeof(TextCatalog).Assembly];
+
+    private static Lazy<FrozenDictionary<string, FrozenDictionary<string, string>>> All = new(Load);
+
+    /// <summary>
+    /// Adds the texts of a host (its own <c>Resources/Texts/*.json</c>, embedded): the standalone MatDrive adds those of its accounts and administration. Call it at
+    /// the start, before the first text is read.
+    /// </summary>
+    public static void AddAssembly(Assembly assembly)
+    {
+        lock (Sources)
+        {
+            if (!Sources.Contains(assembly))
+            {
+                Sources.Add(assembly);
+                All = new(Load);
+            }
+        }
+    }
 
     public static FrozenDictionary<string, FrozenDictionary<string, string>> Entries => All.Value;
 
@@ -33,12 +51,20 @@ public static class TextCatalog
     /// <summary>Every file and its keys (the tests check that each key has every language and lives in one file only).</summary>
     public static IEnumerable<(string File, string Key, IReadOnlyDictionary<string, string> Texts)> Files()
     {
-        var assembly = typeof(TextCatalog).Assembly;
-        foreach (var name in assembly.GetManifestResourceNames().Where(IsText).Order(StringComparer.Ordinal))
+        Assembly[] sources;
+        lock (Sources)
         {
-            foreach (var (key, texts) in Read(assembly, name))
+            sources = [.. Sources];
+        }
+
+        foreach (var assembly in sources)
+        {
+            foreach (var name in assembly.GetManifestResourceNames().Where(IsText).Order(StringComparer.Ordinal))
             {
-                yield return (name, key, texts);
+                foreach (var (key, texts) in Read(assembly, name))
+                {
+                    yield return (assembly.GetName().Name + ":" + name, key, texts);
+                }
             }
         }
     }

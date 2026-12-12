@@ -4,7 +4,7 @@ using MatDrive.Services.Files;
 namespace MatDrive.Pages.Drive;
 
 /// <summary>The space of My Drive: how much is used of how much, what takes the space (the largest files, the trash, older versions), and the shared drives.</summary>
-public sealed class StorageModel(AppDbContext db) : AppPageModel
+public sealed class StorageModel(MatDriveDb db) : AppPageModel
 {
     public DriveUsage Usage { get; private set; } = new(0, null);
 

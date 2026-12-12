@@ -14,7 +14,7 @@ public sealed class HeadlessInstallTests
     public async Task The_administrator_is_seeded_once_while_there_is_no_user()
     {
         await using var database = await TestDatabase.CreateAsync();
-        var accounts = new AccountService(database.Db, new PasswordService());
+        var accounts = new AccountService(database.Accounts, new PasswordService());
 
         // Without the variable nothing happens, and a password the app would refuse creates nobody.
         Assert.False(await Database.SeedAdminAsync(accounts, null, NullLogger.Instance));
@@ -22,7 +22,7 @@ public sealed class HeadlessInstallTests
         Assert.False(await accounts.AnyUserAsync());
 
         Assert.True(await Database.SeedAdminAsync(accounts, Password, NullLogger.Instance));
-        var admin = await database.Db.Users.AsNoTracking().SingleAsync();
+        var admin = await database.Accounts.Users.AsNoTracking().SingleAsync();
         Assert.Equal(Database.SeededAdminEmail, admin.Email);
         Assert.Equal(UserRole.Admin, admin.Role);
 
@@ -32,6 +32,6 @@ public sealed class HeadlessInstallTests
 
         // With a user there, another value changes nothing.
         Assert.False(await Database.SeedAdminAsync(accounts, "Another-Passw0rd-42", NullLogger.Instance));
-        Assert.Equal(1, await database.Db.Users.CountAsync());
+        Assert.Equal(1, await database.Accounts.Users.CountAsync());
     }
 }

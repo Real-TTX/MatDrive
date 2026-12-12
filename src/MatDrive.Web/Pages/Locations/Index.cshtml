@@ -10,7 +10,7 @@
     var empty = Model.Folder.Items.Count == 0;
 }
 @section Head {
-    <link rel="stylesheet" href="~/css/locations.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/_content/MatDrive.Web/css/locations.css" asp-append-version="true" />
 }
 
 @section TopActions {
@@ -20,14 +20,14 @@
     <button type="button" class="mat-btn mat-btn--secondary mat-btn--icon" data-loc-props aria-label="@L["Locations.Properties.Folder"]" data-tip="@L["Locations.Properties.Folder"]">@Ui.Icon("info")</button>
     @if (Model.IsAdmin)
     {
-        <a class="mat-btn mat-btn--secondary mat-btn--icon" href="/Admin/Locations/Edit?id=@Model.Id" aria-label="@L["Locations.Settings"]" data-tip="@L["Locations.Settings"]">@Ui.Icon("settings")</a>
+        <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/Admin/Locations/Edit?id=@Model.Id" aria-label="@L["Locations.Settings"]" data-tip="@L["Locations.Settings"]">@Ui.Icon("settings")</a>
     }
 }
 
 <div class="md-explorer mat-list md-loc" id="md-loc-explorer" data-view-scope data-selectable
      data-location="@Model.Id" data-path="@Model.DisplayPath" data-location-name="@Model.Location.Name" data-kind="@Model.Location.Kind.ToString().ToLowerInvariant()"
      data-can-edit="@(Model.CanEdit ? "true" : "false")" data-permissions="@(Model.Folder.Context.Provider.HasPermissions ? "true" : "false")">
-    <partial name="_Toolbar" model="Model.Toolbar" />
+    <partial name="_DriveToolbar" model="Model.Toolbar" />
 
     @* what is selected: the actions for several entries at once *@
     <div class="mat-bulk md-bulk" data-bulk-bar hidden>
@@ -56,7 +56,7 @@
                     <a class="mat-btn mat-btn--secondary mat-btn--sm" href="@Model.Toolbar.Action">@Ui.Icon("refresh")<span>@L["Locations.Retry"]</span></a>
                     @if (Model.Folder.Path.Length > 0)
                     {
-                        <a class="mat-btn mat-btn--ghost mat-btn--sm" href="@IndexModel.BrowseUrl(Model.Id, string.Empty)">@Ui.Icon("folder-open")<span>@L["Locations.ToTop"]</span></a>
+                        <a class="mat-btn mat-btn--ghost mat-btn--sm" href="@IndexModel.BrowseUrl(Where, Model.Id, string.Empty)">@Ui.Icon("folder-open")<span>@L["Locations.ToTop"]</span></a>
                     }
                 </div>
             </div>
@@ -66,7 +66,7 @@
     {
         var searching = Model.Toolbar.SearchActive || Model.Toolbar.ActiveFilters > 0;
         <div class="md-dropzone-host">
-            <partial name="_Empty" model="@(new EmptyStateModel("folder-open", L[searching ? "Locations.NoMatch" : "Locations.Folder.Empty"].Value,
+            <partial name="_DriveEmpty" model="@(new EmptyStateModel("folder-open", L[searching ? "Locations.NoMatch" : "Locations.Folder.Empty"].Value,
                 L[searching ? "Lists.ChangeTools" : Model.CanEdit ? "Locations.Folder.EmptyText" : "Locations.Folder.EmptyReadOnly"].Value, !searching, null, null, Model.Toolbar.UrlReset()))" />
         </div>
     }
@@ -104,7 +104,7 @@
                                 <div class="mat-table__actions">
                                     @if (!e.IsFolder)
                                     {
-                                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@IndexModel.ContentUrl(Model.Id, e.Path, download: true)" aria-label="@L["Locations.DownloadNamed", e.Name]" data-tip="@L["Locations.Download"]">@Ui.Icon("download")</a>
+                                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@IndexModel.ContentUrl(Where, Model.Id, e.Path, download: true)" aria-label="@L["Locations.DownloadNamed", e.Name]" data-tip="@L["Locations.Download"]">@Ui.Icon("download")</a>
                                     }
                                     <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-row-menu aria-haspopup="menu" aria-label="@L["Locations.MoreNamed", e.Name]" data-tip="@L["Locations.More"]">@Ui.Icon("more-vertical")</button>
                                 </div>
@@ -129,7 +129,7 @@
                             <span class="mat-tile__media md-tile__media md-ficon--@cat">
                                 @if (thumb)
                                 {
-                                    <img src="@IndexModel.ContentUrl(Model.Id, e.Path)" alt="" loading="lazy" width="320" height="240" draggable="false" />
+                                    <img src="@IndexModel.ContentUrl(Where, Model.Id, e.Path)" alt="" loading="lazy" width="320" height="240" draggable="false" />
                                 }
                                 else
                                 {
@@ -148,7 +148,7 @@
         </div>
     }
 
-    <partial name="_Pager" model="Model.Pager" />
+    <partial name="_DrivePager" model="Model.Pager" />
 
     <div class="mat-actions md-loc-actions">
         @if (Model.CanEdit && Model.Folder.Error is null)
@@ -170,5 +170,5 @@
 </div>
 
 @section Scripts {
-    <script type="module" src="~/js/locations.js" asp-append-version="true"></script>
+    <script type="module" src="~/_content/MatDrive.Web/js/locations.js" asp-append-version="true"></script>
 }

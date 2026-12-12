@@ -14,7 +14,7 @@ namespace MatDrive.Pages.Locations;
 /// row, the preview, and the actions of the folder below. Uploads, menus, dialogs and the search below the folder are locations.js; every change goes through
 /// <c>/live/locations</c> (business layer).
 /// </summary>
-public sealed class IndexModel(AppDbContext db, LocationConnections connections) : AppPageModel
+public sealed class IndexModel(MatDriveDb db, LocationConnections connections) : AppPageModel
 {
     private const int PageSize = 200;
     private static readonly string[] Sorts = ["name", "modified", "size"];
@@ -63,12 +63,12 @@ public sealed class IndexModel(AppDbContext db, LocationConnections connections)
         Folder = folder;
         Status = connections.StatusOf(Id);
         Title = folder.Path.Length == 0 ? folder.Context.Location.Name : PathGuard.NameOf(folder.Path);
-        var crumbs = new List<(string, string?)> { (folder.Context.Location.Name, BrowseUrl(Id, string.Empty)) };
+        var crumbs = new List<(string, string?)> { (folder.Context.Location.Name, BrowseUrl(Where, Id, string.Empty)) };
         var walked = string.Empty;
         foreach (var segment in folder.Path.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
             walked = PathGuard.Combine(walked, segment);
-            crumbs.Add((segment, BrowseUrl(Id, walked)));
+            crumbs.Add((segment, BrowseUrl(Where, Id, walked)));
         }
 
         Crumbs = crumbs;
@@ -77,7 +77,7 @@ public sealed class IndexModel(AppDbContext db, LocationConnections connections)
         Toolbar = new ToolbarModel
         {
             Id = "location",
-            Action = BrowseUrl(Id, folder.Path),
+            Action = BrowseUrl(Where, Id, folder.Path),
             Label = Title,
             Search = search,
             SearchField = true,
@@ -120,17 +120,17 @@ public sealed class IndexModel(AppDbContext db, LocationConnections connections)
     public string HiddenUrl { get; private set; } = string.Empty;
 
     /// <summary>The address of a folder of a location: every segment encoded (<c>/locations/3/My%20photos/2026</c>).</summary>
-    public static string BrowseUrl(long id, string path)
+    public static string BrowseUrl(DriveOptions where, long id, string path)
     {
         var encoded = string.Join('/', PathGuard.Normalize(path).Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString));
-        return encoded.Length == 0 ? $"/locations/{id}" : $"/locations/{id}/{encoded}";
+        return encoded.Length == 0 ? where.At($"/locations/{id}") : where.At($"/locations/{id}/{encoded}");
     }
 
     /// <summary>The content of a file (inline for a preview, or as a download).</summary>
-    public static string ContentUrl(long id, string path, bool download = false)
-        => $"/location-files/{id}/content?path={Uri.EscapeDataString(PathGuard.Display(path))}" + (download ? "&download=true" : string.Empty);
+    public static string ContentUrl(DriveOptions where, long id, string path, bool download = false)
+        => where.At($"/location-files/{id}/content?path={Uri.EscapeDataString(PathGuard.Display(path))}") + (download ? "&download=true" : string.Empty);
 
-    public string HrefOf(LocationEntry e) => e.IsFolder ? BrowseUrl(Id, e.Path) : ContentUrl(Id, e.Path);
+    public string HrefOf(LocationEntry e) => e.IsFolder ? BrowseUrl(Where, Id, e.Path) : ContentUrl(Where, Id, e.Path);
 
     public static string CategoryOf(LocationEntry e) => e.IsFolder ? FileTypes.Folder : FileTypes.CategoryOf(e.Name);
 

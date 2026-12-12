@@ -8,13 +8,13 @@ using Microsoft.AspNetCore.Mvc;
 namespace MatDrive.Pages.Account;
 
 /// <summary>The data of the person (GDPR): download everything as JSON (Art. 15/20), and delete the account for good (Art. 17) after the password.</summary>
-public sealed class DataModel(AppDbContext db, AccountDataService data, PasswordService passwords, SessionService sessions) : AppPageModel
+public sealed class DataModel(AppDbContext db, MatDriveDb drive, AccountDataService data, PasswordService passwords, SessionService sessions) : AppPageModel
 {
     [BindProperty] public string Password { get; set; } = string.Empty;
 
     public string Email { get; private set; } = string.Empty;
 
-    public async Task OnGetAsync() => Email = (await Profiles.GetAsync(db, UserId, HttpContext.RequestAborted))?.Email ?? string.Empty;
+    public async Task OnGetAsync() => Email = (await Profiles.GetAsync(db, drive, UserId, HttpContext.RequestAborted))?.Email ?? string.Empty;
 
     /// <summary>The export: a file to keep or to take to another app.</summary>
     public async Task<IActionResult> OnGetExportAsync()

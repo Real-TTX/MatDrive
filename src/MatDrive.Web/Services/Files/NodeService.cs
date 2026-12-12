@@ -47,7 +47,7 @@ public static class NodeService
     // ---- lists ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>The children of a folder (or of the top of a drive when <paramref name="folderId"/> is null), folders first.</summary>
-    public static async Task<NodePage?> ListFolderAsync(AppDbContext db, Actor actor, long driveId, long? folderId, NodeQuery q, CancellationToken ct = default)
+    public static async Task<NodePage?> ListFolderAsync(MatDriveDb db, Actor actor, long driveId, long? folderId, NodeQuery q, CancellationToken ct = default)
     {
         if (folderId is { } fid)
         {
@@ -69,7 +69,7 @@ public static class NodeService
     }
 
     /// <summary>The files the person opened last.</summary>
-    public static async Task<NodePage> RecentAsync(AppDbContext db, long userId, NodeQuery q, CancellationToken ct = default)
+    public static async Task<NodePage> RecentAsync(MatDriveDb db, long userId, NodeQuery q, CancellationToken ct = default)
     {
         var visible = Visible(db, userId);
         var visits = db.NodeVisits.Where(v => v.UserId == userId);
@@ -80,14 +80,14 @@ public static class NodeService
         return new NodePage(items, total);
     }
 
-    public static Task<NodePage> StarredAsync(AppDbContext db, long userId, NodeQuery q, CancellationToken ct = default)
+    public static Task<NodePage> StarredAsync(MatDriveDb db, long userId, NodeQuery q, CancellationToken ct = default)
     {
         var stars = db.NodeStars.Where(s => s.UserId == userId);
         return PageAsync(db, userId, Filter(Visible(db, userId).Where(n => stars.Any(s => s.NodeId == n.Id)), q), q, foldersFirst: true, ct);
     }
 
     /// <summary>The items other people shared with the person (the top items; what is inside a shared folder is opened from there).</summary>
-    public static Task<NodePage> SharedWithMeAsync(AppDbContext db, long userId, NodeQuery q, CancellationToken ct = default)
+    public static Task<NodePage> SharedWithMeAsync(MatDriveDb db, long userId, NodeQuery q, CancellationToken ct = default)
     {
         var shared = db.NodeShares.Where(s => s.UserId == userId).Select(s => s.NodeId);
         var nodes = db.Nodes.Where(n => shared.Contains(n.Id) && !n.InTrash && n.OwnerId != userId);
@@ -95,7 +95,7 @@ public static class NodeService
     }
 
     /// <summary>The trash: the items deleted in the drives where the person may delete (their own drive; shared drives where they are editor or more).</summary>
-    public static Task<NodePage> TrashAsync(AppDbContext db, long userId, NodeQuery q, CancellationToken ct = default)
+    public static Task<NodePage> TrashAsync(MatDriveDb db, long userId, NodeQuery q, CancellationToken ct = default)
     {
         var drives = db.Drives.Where(d => (d.Kind == DriveKind.Personal && d.OwnerId == userId)
             || (d.Kind == DriveKind.Shared && d.Members.Any(m => m.UserId == userId && m.Role >= AccessRole.Editor))).Select(d => d.Id);
@@ -104,7 +104,7 @@ public static class NodeService
     }
 
     /// <summary>Searches names (and the text of text files) in everything the person can see.</summary>
-    public static async Task<NodePage> SearchAsync(AppDbContext db, long userId, NodeQuery q, CancellationToken ct = default)
+    public static async Task<NodePage> SearchAsync(MatDriveDb db, long userId, NodeQuery q, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(q.Search) && string.IsNullOrWhiteSpace(q.Type))
         {
@@ -125,7 +125,7 @@ public static class NodeService
     /// Everything a person can see (not in the trash): their drives, and below the items shared with them. The shared subtrees are found by their paths (a person
     /// rarely has more than a few hundred shares).
     /// </summary>
-    public static IQueryable<Node> Visible(AppDbContext db, long userId)
+    public static IQueryable<Node> Visible(MatDriveDb db, long userId)
     {
         var drives = DriveAccess.DrivesOf(db, userId).Select(d => d.Id);
         var sharedPaths = db.NodeShares.Where(s => s.UserId == userId).Select(s => s.Node!.Path);
@@ -165,7 +165,7 @@ public static class NodeService
         return nodes;
     }
 
-    private static async Task<NodePage> PageAsync(AppDbContext db, long? userId, IQueryable<Node> nodes, NodeQuery q, bool foldersFirst, CancellationToken ct)
+    private static async Task<NodePage> PageAsync(MatDriveDb db, long? userId, IQueryable<Node> nodes, NodeQuery q, bool foldersFirst, CancellationToken ct)
     {
         var total = await nodes.CountAsync(ct);
         IOrderedQueryable<Node> ordered = foldersFirst ? nodes.OrderBy(n => n.Kind) : nodes.OrderBy(n => 0);
@@ -184,11 +184,11 @@ public static class NodeService
         return new NodePage(items, total);
     }
 
-    private static IQueryable<NodeRow> Project(AppDbContext db, long? userId, IQueryable<Node> nodes)
+    private static IQueryable<NodeRow> Project(MatDriveDb db, long? userId, IQueryable<Node> nodes)
         => nodes.Select(n => new NodeRow(
             n.Id, n.DriveId, n.ParentId, n.Kind, n.Name, n.Size, n.MimeType, n.ModifiedDate,
-            db.Users.IgnoreQueryFilters().Where(u => u.Id == n.ModifiedById).Select(u => u.DisplayName).FirstOrDefault(),
-            db.Users.IgnoreQueryFilters().Where(u => u.Id == n.OwnerId).Select(u => u.DisplayName).FirstOrDefault() ?? string.Empty,
+            db.People.IgnoreQueryFilters().Where(u => u.Id == n.ModifiedById).Select(u => u.DisplayName).FirstOrDefault(),
+            db.People.IgnoreQueryFilters().Where(u => u.Id == n.OwnerId).Select(u => u.DisplayName).FirstOrDefault() ?? string.Empty,
             userId != null && db.NodeStars.Any(s => s.UserId == userId && s.NodeId == n.Id),
             n.Shares.Any() || db.ShareLinks.Any(l => l.NodeId == n.Id),
             n.Colour,
@@ -200,7 +200,7 @@ public static class NodeService
     // ---- the path ---------------------------------------------------------------------------------------------------------------
 
     /// <summary>The folders above a node that the person may open (a shared folder starts the path where the access starts).</summary>
-    public static async Task<IReadOnlyList<Crumb>> PathAsync(AppDbContext db, Actor actor, Node node, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<Crumb>> PathAsync(MatDriveDb db, Actor actor, Node node, CancellationToken ct = default)
     {
         var ids = DriveAccess.IdsOf(node.Path);
         var nodes = await db.Nodes.AsNoTracking().Where(n => ids.Contains(n.Id)).Select(n => new { n.Id, n.Name, n.Path, n.DriveId }).ToListAsync(ct);
@@ -234,7 +234,7 @@ public static class NodeService
     // ---- create, rename ---------------------------------------------------------------------------------------------------------
 
     /// <summary>A new folder in a folder (or at the top of a drive).</summary>
-    public static async Task<Outcome<Node>> CreateFolderAsync(AppDbContext db, Actor actor, long driveId, long? parentId, string name, CancellationToken ct = default)
+    public static async Task<Outcome<Node>> CreateFolderAsync(MatDriveDb db, Actor actor, long driveId, long? parentId, string name, CancellationToken ct = default)
     {
         var target = await TargetAsync(db, actor, driveId, parentId, ct);
         if (target is null)
@@ -260,7 +260,7 @@ public static class NodeService
     }
 
     /// <summary>Where something new goes: the drive and the parent folder, if the actor may add there (editor).</summary>
-    public static async Task<(long DriveId, Node? Parent)?> TargetAsync(AppDbContext db, Actor actor, long driveId, long? parentId, CancellationToken ct = default)
+    public static async Task<(long DriveId, Node? Parent)?> TargetAsync(MatDriveDb db, Actor actor, long driveId, long? parentId, CancellationToken ct = default)
     {
         if (parentId is { } pid)
         {
@@ -272,7 +272,7 @@ public static class NodeService
     }
 
     /// <summary>Adds a node and gives it its path (two writes: the id is known after the first).</summary>
-    internal static async Task<Node> AddNodeAsync(AppDbContext db, long? userId, long driveId, Node? parent, NodeKind kind, string name, CancellationToken ct)
+    internal static async Task<Node> AddNodeAsync(MatDriveDb db, long? userId, long driveId, Node? parent, NodeKind kind, string name, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
         var node = new Node
@@ -299,13 +299,13 @@ public static class NodeService
     }
 
     /// <summary>A folder changed (something was added, removed, renamed in it).</summary>
-    internal static Task TouchFolderAsync(AppDbContext db, long folderId, long? userId, CancellationToken ct)
+    internal static Task TouchFolderAsync(MatDriveDb db, long folderId, long? userId, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
         return db.Nodes.Where(n => n.Id == folderId).ExecuteUpdateAsync(s => s.SetProperty(n => n.ModifiedDate, now).SetProperty(n => n.ModifiedById, userId), ct);
     }
 
-    public static async Task<Outcome<Node>> RenameAsync(AppDbContext db, Actor actor, long nodeId, string name, CancellationToken ct = default)
+    public static async Task<Outcome<Node>> RenameAsync(MatDriveDb db, Actor actor, long nodeId, string name, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Editor, track: true, ct: ct);
         if (access is null)
@@ -343,7 +343,7 @@ public static class NodeService
     }
 
     /// <summary>The description and the colour of a folder.</summary>
-    public static async Task<Outcome<Node>> UpdateDetailsAsync(AppDbContext db, Actor actor, long nodeId, string? description, string? colour, CancellationToken ct = default)
+    public static async Task<Outcome<Node>> UpdateDetailsAsync(MatDriveDb db, Actor actor, long nodeId, string? description, string? colour, CancellationToken ct = default)
     {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Editor, track: true, ct: ct);
         if (access is null)
@@ -364,7 +364,7 @@ public static class NodeService
     /// Moves items into a folder (or to the top of a drive); a name that is taken there gets a number. A folder never goes into itself. Moving into another drive
     /// moves the used space with it and needs the right to delete at the source.
     /// </summary>
-    public static async Task<Outcome<int>> MoveAsync(AppDbContext db, Actor actor, IReadOnlyList<long> ids, long driveId, long? targetId, CancellationToken ct = default)
+    public static async Task<Outcome<int>> MoveAsync(MatDriveDb db, Actor actor, IReadOnlyList<long> ids, long driveId, long? targetId, CancellationToken ct = default)
     {
         var target = await TargetAsync(db, actor, driveId, targetId, ct);
         if (target is null)
@@ -431,7 +431,7 @@ public static class NodeService
     }
 
     /// <summary>Copies items (folders with everything in them, files with their current version) into a folder; the bytes are copied too.</summary>
-    public static async Task<Outcome<int>> CopyAsync(AppDbContext db, BlobStore store, Actor actor, IReadOnlyList<long> ids, long driveId, long? targetId, CancellationToken ct = default)
+    public static async Task<Outcome<int>> CopyAsync(MatDriveDb db, BlobStore store, Actor actor, IReadOnlyList<long> ids, long driveId, long? targetId, CancellationToken ct = default)
     {
         var target = await TargetAsync(db, actor, driveId, targetId, ct);
         if (target is null)
@@ -471,7 +471,7 @@ public static class NodeService
     /// Copies one item (a folder with everything in it) into a folder or to the top of a drive under a name the caller chose (WebDAV COPY); answers the copy.
     /// The name must be free there (it is not numbered).
     /// </summary>
-    public static async Task<Outcome<Node>> CopyToAsync(AppDbContext db, BlobStore store, Actor actor, long id, long driveId, long? targetId, string name, CancellationToken ct = default)
+    public static async Task<Outcome<Node>> CopyToAsync(MatDriveDb db, BlobStore store, Actor actor, long id, long driveId, long? targetId, string name, CancellationToken ct = default)
     {
         var target = await TargetAsync(db, actor, driveId, targetId, ct);
         var access = target is null ? null : await DriveAccess.FindAsync(db, actor, id, ct: ct);
@@ -506,7 +506,7 @@ public static class NodeService
         return Outcome<Node>.Success(await CopyNodeAsync(db, store, actor.UserId, access.Node, toDrive, toFolder, firstLevel: true, ct, clean));
     }
 
-    private static async Task<Node> CopyNodeAsync(AppDbContext db, BlobStore store, long? userId, Node source, long toDrive, Node? toFolder, bool firstLevel, CancellationToken ct, string? name = null)
+    private static async Task<Node> CopyNodeAsync(MatDriveDb db, BlobStore store, long? userId, Node source, long toDrive, Node? toFolder, bool firstLevel, CancellationToken ct, string? name = null)
     {
         name ??= await FreeNameAsync(db, toDrive, toFolder?.Id, firstLevel && toFolder?.Id == source.ParentId && toDrive == source.DriveId ? CopyName(source.Name, source.Kind) : source.Name, null, ct);
         var copy = await AddNodeAsync(db, userId, toDrive, toFolder, source.Kind, name, ct);
@@ -547,7 +547,7 @@ public static class NodeService
     // ---- trash ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>Puts items into the trash (with everything below them); they stay there for the days of the system settings.</summary>
-    public static async Task<int> TrashAsync(AppDbContext db, Actor actor, IReadOnlyList<long> ids, CancellationToken ct = default)
+    public static async Task<int> TrashAsync(MatDriveDb db, Actor actor, IReadOnlyList<long> ids, CancellationToken ct = default)
     {
         var count = 0;
         foreach (var id in ids.Distinct())
@@ -578,7 +578,7 @@ public static class NodeService
     }
 
     /// <summary>Takes items out of the trash; an item whose folder is gone (or still in the trash) comes back at the top of its drive.</summary>
-    public static async Task<int> RestoreAsync(AppDbContext db, Actor actor, IReadOnlyList<long> ids, CancellationToken ct = default)
+    public static async Task<int> RestoreAsync(MatDriveDb db, Actor actor, IReadOnlyList<long> ids, CancellationToken ct = default)
     {
         var count = 0;
         foreach (var id in ids.Distinct())
@@ -625,7 +625,7 @@ public static class NodeService
     }
 
     /// <summary>Deletes items of the trash for good; answers the blobs to remove from the store.</summary>
-    public static async Task<IReadOnlyList<Guid>> DeleteForeverAsync(AppDbContext db, Actor actor, IReadOnlyList<long> ids, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<Guid>> DeleteForeverAsync(MatDriveDb db, Actor actor, IReadOnlyList<long> ids, CancellationToken ct = default)
     {
         var blobs = new List<Guid>();
         foreach (var id in ids.Distinct())
@@ -644,14 +644,14 @@ public static class NodeService
     }
 
     /// <summary>Empties the trash of the person (their drive and the shared drives where they may delete).</summary>
-    public static async Task<IReadOnlyList<Guid>> EmptyTrashAsync(AppDbContext db, long userId, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<Guid>> EmptyTrashAsync(MatDriveDb db, long userId, CancellationToken ct = default)
     {
         var page = await TrashAsync(db, userId, new NodeQuery(null, null, "trashed", true, 1, 100000), ct);
         return await DeleteForeverAsync(db, Actor.Of(userId), page.Items.Select(i => i.Id).ToList(), ct);
     }
 
     /// <summary>Removes a node and everything below it from the database (the housekeeping and "delete forever"); answers the blobs.</summary>
-    internal static async Task<IReadOnlyList<Guid>> RemoveSubtreeAsync(AppDbContext db, Node node, CancellationToken ct)
+    internal static async Task<IReadOnlyList<Guid>> RemoveSubtreeAsync(MatDriveDb db, Node node, CancellationToken ct)
     {
         var prefix = node.Path;
         var ids = db.Nodes.IgnoreQueryFilters().Where(n => n.Path.StartsWith(prefix)).Select(n => n.Id);
@@ -664,7 +664,7 @@ public static class NodeService
 
     // ---- stars and visits -------------------------------------------------------------------------------------------------------
 
-    public static async Task<bool> StarAsync(AppDbContext db, long userId, long nodeId, bool starred, CancellationToken ct = default)
+    public static async Task<bool> StarAsync(MatDriveDb db, long userId, long nodeId, bool starred, CancellationToken ct = default)
     {
         if (await DriveAccess.FindAsync(db, Actor.Of(userId), nodeId, ct: ct) is null)
         {
@@ -688,7 +688,7 @@ public static class NodeService
     }
 
     /// <summary>Notes that the person opened a file now (the list "Recent").</summary>
-    public static async Task VisitAsync(AppDbContext db, long userId, long nodeId, CancellationToken ct = default)
+    public static async Task VisitAsync(MatDriveDb db, long userId, long nodeId, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
         if (await db.NodeVisits.Where(v => v.UserId == userId && v.NodeId == nodeId).ExecuteUpdateAsync(s => s.SetProperty(v => v.VisitDate, now), ct) == 0)
@@ -719,7 +719,7 @@ public static class NodeService
         return text.Length > NameMax ? text[..NameMax] : text;
     }
 
-    public static Task<bool> ExistsAsync(AppDbContext db, long driveId, long? parentId, string name, long? except, CancellationToken ct = default)
+    public static Task<bool> ExistsAsync(MatDriveDb db, long driveId, long? parentId, string name, long? except, CancellationToken ct = default)
     {
         var lower = name.ToLowerInvariant();
         return db.Nodes.AnyAsync(n => n.DriveId == driveId && n.ParentId == parentId && !n.InTrash && n.Name.ToLower() == lower && n.Id != except, ct);
@@ -739,7 +739,7 @@ public static class NodeService
     }
 
     /// <summary>The node of a name in a folder (not in the trash), or null.</summary>
-    public static Task<Node?> FindByNameAsync(AppDbContext db, long driveId, long? parentId, string name, bool track = false, CancellationToken ct = default)
+    public static Task<Node?> FindByNameAsync(MatDriveDb db, long driveId, long? parentId, string name, bool track = false, CancellationToken ct = default)
     {
         var lower = name.ToLowerInvariant();
         var query = track ? db.Nodes : db.Nodes.AsNoTracking();
@@ -747,7 +747,7 @@ public static class NodeService
     }
 
     /// <summary>The name itself when it is free in the folder, else "name (2).ext", "name (3).ext" …</summary>
-    public static async Task<string> FreeNameAsync(AppDbContext db, long driveId, long? parentId, string name, long? except, CancellationToken ct = default)
+    public static async Task<string> FreeNameAsync(MatDriveDb db, long driveId, long? parentId, string name, long? except, CancellationToken ct = default)
     {
         if (!await ExistsAsync(db, driveId, parentId, name, except, ct))
         {
@@ -781,7 +781,7 @@ public static class NodeService
     }
 
     /// <summary>The bytes below a path (every version, or only the current ones).</summary>
-    internal static async Task<long> SubtreeBytesAsync(AppDbContext db, string path, CancellationToken ct, bool currentOnly = false)
+    internal static async Task<long> SubtreeBytesAsync(MatDriveDb db, string path, CancellationToken ct, bool currentOnly = false)
     {
         var nodes = db.Nodes.IgnoreQueryFilters().Where(n => n.Path.StartsWith(path));
         if (currentOnly)

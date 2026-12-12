@@ -27,7 +27,7 @@ public static class LocationSearch
     private static readonly TimeSpan MaxTime = TimeSpan.FromMinutes(5);
 
     /// <summary>Runs the search; null when the person may not see the location (nothing was sent then).</summary>
-    public static async Task<bool> RunAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, string? path, string? query, bool content, bool hidden,
+    public static async Task<bool> RunAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, string? path, string? query, bool content, bool hidden,
         Func<LocationSearchEvent, Task> emit, CancellationToken ct)
     {
         var context = await LocationService.OpenAsync(db, connections, userId, locationId, ct: ct);

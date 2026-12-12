@@ -7,9 +7,9 @@
     var active = ViewData["Tab"] as string ?? "general";
 }
 <md-tabs label="@L["Locations.Tabs"]">
-    <md-tab href="@(Model is { } id ? $"/Admin/Locations/Edit?id={id}" : "/Admin/Locations/Edit")" active="@(active == "general")">@L["Locations.Tab.General"]</md-tab>
+    <md-tab href="@(Model is { } id ? Where.At($"/Admin/Locations/Edit?id={id}") : Where.At("/Admin/Locations/Edit"))" active="@(active == "general")">@L["Locations.Tab.General"]</md-tab>
     @if (Model is { } id2)
     {
-        <md-tab href="/Admin/Locations/Access?id=@id2" active="@(active == "access")">@L["Locations.Tab.Access"]</md-tab>
+        <md-tab href="@Where.Prefix/Admin/Locations/Access?id=@id2" active="@(active == "access")">@L["Locations.Tab.Access"]</md-tab>
     }
 </md-tabs>

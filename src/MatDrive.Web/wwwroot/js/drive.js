@@ -12,6 +12,7 @@
       window.mdExplorer.create(what);
       return;
     }
-    location.assign('/drive?new=' + encodeURIComponent(what));
+    var base = (document.getElementById('md-shell') || { dataset: {} }).dataset.matdriveBase || '/';
+    location.assign(base + 'drive?new=' + encodeURIComponent(what));
   });
 })();

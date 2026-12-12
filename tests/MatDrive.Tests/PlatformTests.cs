@@ -165,8 +165,8 @@ public sealed class PlatformAppTests : IAsyncLifetime
         using (var scope = _factory!.Services.CreateScope())
         {
             var services = scope.ServiceProvider;
-            var office = await services.GetRequiredService<MatBindings>().GetAsync(OfficeService.Capability);
-            var result = await OfficeService.RefreshAsync(services.GetRequiredService<AppDbContext>(), services.GetRequiredService<IHttpClientFactory>().CreateClient("office"), office, force: true);
+            var office = await services.GetRequiredService<MatDrive.Hosting.IOfficeBindings>().GetAsync();
+            var result = await OfficeService.RefreshAsync(services.GetRequiredService<MatDriveDb>(), services.GetRequiredService<IHttpClientFactory>().CreateClient(OfficeService.HttpClientName), office, force: true);
             Assert.False(result.Ok);
         }
 

@@ -36,7 +36,37 @@ public sealed partial class TextCatalogTests
     [Fact]
     public void Every_key_of_the_code_is_in_the_catalog()
     {
-        var source = Path.Combine(FindRoot(), "src", "MatDrive");
+        var used = KeysOf("MatDrive", "MatDrive.Web");
+        var missing = used.Where(k => !k.EndsWith('.') && !TextCatalog.Entries.ContainsKey(k)).ToList();
+        Assert.Empty(missing);
+    }
+
+    /// <summary>The product brings its own texts: every key of MatDrive.Web is in a file of MatDrive.Web (a host such as MatCloud has none of the shell's).</summary>
+    [Fact]
+    public void Every_key_of_the_product_is_in_the_products_own_catalog()
+    {
+        var own = TextCatalog.Files().Where(f => f.File.StartsWith("MatDrive.Web:", StringComparison.Ordinal)).Select(f => f.Key).ToHashSet(StringComparer.Ordinal);
+        var missing = KeysOf("MatDrive.Web").Where(k => !k.EndsWith('.') && !own.Contains(k)).ToList();
+        Assert.Empty(missing);
+    }
+
+    private static SortedSet<string> KeysOf(params string[] projects)
+    {
+        var used = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var project in projects)
+        {
+            foreach (var key in KeysOfProject(project))
+            {
+                used.Add(key);
+            }
+        }
+
+        return used;
+    }
+
+    private static SortedSet<string> KeysOfProject(string project)
+    {
+        var source = Path.Combine(FindRoot(), "src", project);
         var files = Directory.EnumerateFiles(source, "*.*", SearchOption.AllDirectories)
             .Where(f => (f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".cshtml", StringComparison.Ordinal))
                         && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
@@ -53,17 +83,16 @@ public sealed partial class TextCatalogTests
             }
         }
 
-        var missing = used.Where(k => !k.EndsWith('.') && !TextCatalog.Entries.ContainsKey(k)).ToList();
-        Assert.Empty(missing);
+        return used;
     }
 
     /// <summary>The editors ask for their texts without the prefix: t('Editor.Status.Saved') is the key Js.Editor.Status.Saved.</summary>
     [Fact]
     public void Every_key_of_the_editors_is_in_the_catalog()
     {
-        var folder = Path.Combine(FindRoot(), "src", "MatDrive", "wwwroot", "js");
         var used = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(folder, "*.js", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}lib{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
+        var folders = new[] { Path.Combine(FindRoot(), "src", "MatDrive", "wwwroot", "js"), Path.Combine(FindRoot(), "src", "MatDrive.Web", "wwwroot", "js") };
+        foreach (var file in folders.SelectMany(folder => Directory.EnumerateFiles(folder, "*.js", SearchOption.AllDirectories)).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}lib{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
         {
             foreach (Match m in EditorKeyRegex().Matches(File.ReadAllText(file)))
             {

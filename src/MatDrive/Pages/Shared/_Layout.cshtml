@@ -13,8 +13,8 @@
     var ownHead = ViewData["OwnHead"] is true;
     var menu = await Menus.GetAsync();
     var themeAttr = user.Theme is "light" or "dark" ? $" data-theme=\"{user.Theme}\"" : string.Empty;
-    var area = MenuService.AreaOf(Context.Request.Path.Value);
-    var areas = MenuService.Areas(Me.IsAdmin);
+    var area = ShellMenu.AreaOf(Context.Request.Path.Value);
+    var areas = ShellMenu.Areas(Me.IsAdmin);
     var current = areas.First(a => a.Id == area);
 }
 <!DOCTYPE html>
@@ -37,7 +37,7 @@
     <meta name="apple-mobile-web-app-title" content="@Ui.AppName" />
     <script src="~/matui/matui.boot.js" asp-append-version="true"></script>
     <link rel="stylesheet" href="~/matui/matui.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+    <partial name="_MatDriveHead" />
     @await RenderSectionAsync("Head", required: false)
 </head>
 <body>
@@ -163,21 +163,8 @@
        shell, the commands click the entries of "New" below (data-app-command); MatPlatform's MatAppMenuTagHelper names the shells (data-app-shell from MAT_FRAME_ANCESTORS). *@
     <template data-app-menu>@Html.Raw(AppMenus.ToJson(AppMenus.For(menu, Me.IsAdmin)))</template>
 
-    @* "New": a folder, files, a folder from the device, and the documents of MatOffice when it is connected (drive.js; on a page that is no folder it opens My Drive first) *@
-    <div class="mat-menu" id="new-menu" role="menu" aria-label="@L["Drive.New"]" hidden>
-        <button type="button" class="mat-menu__item" role="menuitem" data-new="folder" data-app-command="new-folder">@Ui.Icon("folder-plus")<span>@L["Drive.NewFolder"]</span></button>
-        <div class="mat-menu__sep" role="separator"></div>
-        <button type="button" class="mat-menu__item" role="menuitem" data-new="files">@Ui.Icon("upload")<span>@L["Drive.UploadFiles"]</span></button>
-        <button type="button" class="mat-menu__item" role="menuitem" data-new="dir">@Ui.Icon("folder-upload")<span>@L["Drive.UploadFolder"]</span></button>
-        @if (menu.OfficeKinds.Count > 0)
-        {
-            <div class="mat-menu__sep" role="separator"></div>
-            @foreach (var k in menu.OfficeKinds)
-            {
-                <button type="button" class="mat-menu__item md-office-kind" role="menuitem" data-new="office:@k.Kind" data-app-command="@AppMenus.OfficeCommand(k.Kind)"><svg class="mat-icon" data-colour="@k.Colour" aria-hidden="true" focusable="false"><use href="#mat-i-kind-@k.Kind"></use></svg><span>@k.Name</span></button>
-            }
-        }
-    </div>
+    @* MatDrive (the product): where its pages are, the menu "New", the texts of the scripts, drive.js (MatDrive.Web: Pages/Shared/_MatDriveShell) *@
+    <partial name="_MatDriveShell" model="menu" />
 
     <div class="mat-menu" id="user-menu" role="menu" aria-label="@user.DisplayName" hidden>
         <div class="mat-menu__head">
@@ -206,10 +193,8 @@
         <div data-toast="@flashError" data-tone="danger" hidden></div>
     }
 
-    @ClientTexts.Script()
     <script src="~/matui/matui.js" asp-append-version="true"></script>
     <script src="~/js/offline.js" asp-append-version="true"></script>
-    <script src="~/js/drive.js" asp-append-version="true"></script>
     <script src="~/js/pwa.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

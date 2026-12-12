@@ -20,7 +20,7 @@ public static partial class LocationService
     /// share copies between shares); between locations the bytes are streamed through MatDrive and, for a move, the source is deleted when everything arrived.
     /// A name that is taken in the target gets a number ("name (2).ext"). Copying needs Viewer on the source, moving Editor; the target needs Editor.
     /// </summary>
-    public static async Task<Outcome<int>> TransferAsync(AppDbContext db, LocationConnections connections, long userId, long sourceId, IReadOnlyList<string> paths, long targetId,
+    public static async Task<Outcome<int>> TransferAsync(MatDriveDb db, LocationConnections connections, long userId, long sourceId, IReadOnlyList<string> paths, long targetId,
         string? targetPath, bool move, CancellationToken ct = default)
     {
         var source = await OpenAsync(db, connections, userId, sourceId, move ? AccessRole.Editor : AccessRole.Viewer, ct);
@@ -124,7 +124,7 @@ public static partial class LocationService
     /// Copies entries of a location into My Drive or a shared drive (a folder of it). The files go through <see cref="FileService.UploadAsync"/>: the right of the
     /// person on the drive, the largest file and the quota are checked there; the space is also checked once before the first byte.
     /// </summary>
-    public static async Task<Outcome<int>> ToDriveAsync(AppDbContext db, LocationConnections connections, BlobStore store, long userId, long locationId, IReadOnlyList<string> paths,
+    public static async Task<Outcome<int>> ToDriveAsync(MatDriveDb db, LocationConnections connections, BlobStore store, long userId, long locationId, IReadOnlyList<string> paths,
         long driveId, long? parentId, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, ct: ct);
@@ -198,7 +198,7 @@ public static partial class LocationService
     }
 
     /// <summary>One entry into a folder of a drive; answers an error of the drive (quota, size, right) or null.</summary>
-    private static async Task<string?> CopyToDriveAsync(AppDbContext db, BlobStore store, Actor actor, ILocationProvider provider, LocationEntry entry, long driveId, long? parentId, CancellationToken ct)
+    private static async Task<string?> CopyToDriveAsync(MatDriveDb db, BlobStore store, Actor actor, ILocationProvider provider, LocationEntry entry, long driveId, long? parentId, CancellationToken ct)
     {
         if (NodeService.CleanName(entry.Name) is not { } name)
         {
@@ -252,7 +252,7 @@ public static partial class LocationService
     /// Copies files and folders of the drives (that the person may see) into a folder of a location the person may change. A name that is taken there gets a number
     /// ("name (2).ext"); when the server tells its free space, the bytes are checked once before the first one goes out (a full location refuses as "too large").
     /// </summary>
-    public static async Task<Outcome<int>> FromDriveAsync(AppDbContext db, LocationConnections connections, BlobStore store, long userId, long locationId, IReadOnlyList<long> nodeIds,
+    public static async Task<Outcome<int>> FromDriveAsync(MatDriveDb db, LocationConnections connections, BlobStore store, long userId, long locationId, IReadOnlyList<long> nodeIds,
         string? folder, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, AccessRole.Editor, ct);
@@ -299,7 +299,7 @@ public static partial class LocationService
         });
     }
 
-    private static async Task CopyFromDriveAsync(AppDbContext db, BlobStore store, Actor actor, ILocationProvider provider, long nodeId, NodeKind kind, long driveId, string destination, CancellationToken ct)
+    private static async Task CopyFromDriveAsync(MatDriveDb db, BlobStore store, Actor actor, ILocationProvider provider, long nodeId, NodeKind kind, long driveId, string destination, CancellationToken ct)
     {
         if (kind == NodeKind.File)
         {
@@ -335,7 +335,7 @@ public static partial class LocationService
     // ---- zip ----------------------------------------------------------------------------------------------------------------------
 
     /// <summary>Checks a zip download before the first byte goes out: the right, the entries and the name of the file.</summary>
-    public static async Task<Outcome<LocationZip>> PrepareZipAsync(AppDbContext db, LocationConnections connections, long userId, long locationId, IReadOnlyList<string> paths, CancellationToken ct = default)
+    public static async Task<Outcome<LocationZip>> PrepareZipAsync(MatDriveDb db, LocationConnections connections, long userId, long locationId, IReadOnlyList<string> paths, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, ct: ct);
         if (context is null || paths.Count == 0)
@@ -410,7 +410,7 @@ public static partial class LocationService
     }
 
     /// <summary>Unpacks a zip file into a new folder next to it (named like the zip file); answers the path of the folder.</summary>
-    public static async Task<Outcome<string>> UnzipAsync(AppDbContext db, LocationConnections connections, BlobStore store, long userId, long locationId, string? path, CancellationToken ct = default)
+    public static async Task<Outcome<string>> UnzipAsync(MatDriveDb db, LocationConnections connections, BlobStore store, long userId, long locationId, string? path, CancellationToken ct = default)
     {
         var context = await OpenAsync(db, connections, userId, locationId, AccessRole.Editor, ct);
         if (context is null)

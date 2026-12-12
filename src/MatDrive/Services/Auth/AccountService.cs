@@ -8,7 +8,6 @@ namespace MatDrive.Services;
 public sealed record SignInResult(User? User, string? Error);
 
 /// <summary>A message for one field of a form.</summary>
-public sealed record FieldError(string Field, string Message);
 
 /// <summary>Accounts: registering (the first account is the administrator) and signing in with a lockout after failed attempts.</summary>
 public sealed class AccountService(AppDbContext db, PasswordService passwords)

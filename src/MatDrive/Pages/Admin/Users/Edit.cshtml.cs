@@ -8,7 +8,7 @@ using MatDrive.Services.Accounts;
 namespace MatDrive.Pages.Admin.Users;
 
 /// <summary>An account: name, address, role, locked or not, a new password. The last active administrator cannot lose the role, be locked or be deleted.</summary>
-public sealed class EditModel(AppDbContext db, AccountService accounts, PasswordService passwords, SessionService sessions, MatDrive.Services.Auth.AccountDataService accountData) : AppPageModel
+public sealed class EditModel(AppDbContext db, MatDriveDb drive, AccountService accounts, PasswordService passwords, SessionService sessions, MatDrive.Services.Auth.AccountDataService accountData) : AppPageModel
 {
     [BindProperty(SupportsGet = true)] public long? Id { get; set; }
 
@@ -41,7 +41,7 @@ public sealed class EditModel(AppDbContext db, AccountService accounts, Password
     {
         if (Id is { } id)
         {
-            if (await UserAdmin.GetAsync(db, UserId, id, HttpContext.RequestAborted) is not { } user)
+            if (await UserAdmin.GetAsync(db, drive, UserId, id, HttpContext.RequestAborted) is not { } user)
             {
                 return NotFound();
             }
@@ -66,7 +66,7 @@ public sealed class EditModel(AppDbContext db, AccountService accounts, Password
     public async Task<IActionResult> OnPostAsync()
     {
         var quota = long.TryParse(QuotaGb, out var gb) && gb >= 0 ? gb * 1024L * 1024 * 1024 : (long?)null;
-        if (Id is { } existing && await UserAdmin.GetAsync(db, UserId, existing, HttpContext.RequestAborted) is { IdentityQuotaSet: true } fixedUser)
+        if (Id is { } existing && await UserAdmin.GetAsync(db, drive, UserId, existing, HttpContext.RequestAborted) is { IdentityQuotaSet: true } fixedUser)
         {
             // The field is not sent while MatIdentity sets the space: the person's own quota stays as it was.
             quota = fixedUser.QuotaBytes;
@@ -76,7 +76,7 @@ public sealed class EditModel(AppDbContext db, AccountService accounts, Password
         var input = new UserInput(DisplayName, Email, Role, IsActive, Password, quota);
         if (Id is not { } id)
         {
-            var (created, errors) = await UserAdmin.CreateAsync(db, accounts, UserId, input, Me.TimeZone, Languages.Current, HttpContext.RequestAborted);
+            var (created, errors) = await UserAdmin.CreateAsync(db, drive, accounts, UserId, input, Me.TimeZone, Languages.Current, HttpContext.RequestAborted);
             if (created is null)
             {
                 errors.ForEach(e => ModelState.AddModelError(e.Field, e.Message));
@@ -87,7 +87,7 @@ public sealed class EditModel(AppDbContext db, AccountService accounts, Password
             return LocalRedirect("/Admin/Users");
         }
 
-        var saved = await UserAdmin.UpdateAsync(db, passwords, UserId, id, input, HttpContext.RequestAborted);
+        var saved = await UserAdmin.UpdateAsync(db, drive, passwords, UserId, id, input, HttpContext.RequestAborted);
         if (!saved.Found || saved.Denied)
         {
             return NotFound();

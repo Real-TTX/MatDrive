@@ -6,6 +6,7 @@ using MatDrive.Platform;
 using MatDrive.Services;
 using MatDrive.Services.Files;
 using MatDrive.Services.Office;
+using MatDrive.Shell;
 using MatPlatform;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
@@ -30,18 +31,18 @@ public sealed class OfficeBindingTests
         Assert.Equal(32, OfficeService.Fingerprint(office).Length);
         Assert.NotEqual(OfficeService.Fingerprint(office), OfficeService.Fingerprint(Binding("http://office-a:4820", "mat_other")));
         Assert.NotEqual(OfficeService.Fingerprint(office), OfficeService.Fingerprint(Binding("http://office-b:4820", Key)));
-        Assert.Equal(string.Empty, OfficeService.Fingerprint(MatBinding.None(OfficeService.Capability)));
+        Assert.Equal(string.Empty, OfficeService.Fingerprint(MatDrive.Hosting.OfficeBinding.None));
 
-        var fetched = new SystemSetting { OfficeFormatsBinding = OfficeService.Fingerprint(office), OfficeCheckedDate = now.AddHours(-1) };
+        var fetched = new DriveSetting { OfficeFormatsBinding = OfficeService.Fingerprint(office), OfficeCheckedDate = now.AddHours(-1) };
         Assert.False(OfficeService.NeedsRefresh(fetched, office, now));
         Assert.True(OfficeService.NeedsRefresh(fetched, office, now.AddHours(6)));
         Assert.True(OfficeService.NeedsRefresh(fetched, Binding("http://office-a:4820", "mat_new"), now));
-        Assert.False(OfficeService.NeedsRefresh(fetched, MatBinding.None(OfficeService.Capability), now));
+        Assert.False(OfficeService.NeedsRefresh(fetched, MatDrive.Hosting.OfficeBinding.None, now));
 
-        var failed = new SystemSetting { OfficeFormatsBinding = OfficeService.Fingerprint(office), OfficeCheckedDate = now.AddMinutes(-1), OfficeProblem = "Unreachable" };
+        var failed = new DriveSetting { OfficeFormatsBinding = OfficeService.Fingerprint(office), OfficeCheckedDate = now.AddMinutes(-1), OfficeProblem = "Unreachable" };
         Assert.False(OfficeService.NeedsRefresh(failed, office, now));
         Assert.True(OfficeService.NeedsRefresh(failed, office, now.AddMinutes(5)));
-        Assert.True(OfficeService.NeedsRefresh(new SystemSetting(), office, now));
+        Assert.True(OfficeService.NeedsRefresh(new DriveSetting(), office, now));
     }
 
     [DbFact]
@@ -49,10 +50,10 @@ public sealed class OfficeBindingTests
     {
         await using var t = await TestDatabase.CreateAsync();
         using var app = Platform.Create();
-        var office = await app.Bindings.GetAsync(OfficeService.Capability);
+        var office = Of(await app.Bindings.GetAsync(OfficeService.Capability));
         Assert.False(office.IsBound);
-        Assert.Equal(MatBindingSource.None, office.Source);
-        Assert.Empty(await OfficeService.ActiveKindsAsync(t.Db, app.Bindings));
+        Assert.Equal(nameof(MatBindingSource.None), office.Source);
+        Assert.Empty(await OfficeService.ActiveKindsAsync(t.Db, new ShellOfficeBindings(app.Bindings)));
         Assert.False((await OfficeService.StatusAsync(t.Db, office)).Bound);
 
         var fake = new FakeOffice("http://office-none:4820");
@@ -60,7 +61,7 @@ public sealed class OfficeBindingTests
         Assert.Empty(fake.Calls);
 
         var (ada, file) = await FileAsync(t, "Report.docx");
-        var opened = await OfficeService.OpenAsync(t.Db, app.Protection, fake.Client(), office, app.Settings, Actor.Of(ada), file, "http://localhost:4810", "en");
+        var opened = await OpenAsync(app, fake, t.Db, office, ada, file, "en");
         Assert.False(opened.Ok);
         Assert.Empty(fake.Calls);
     }
@@ -77,18 +78,18 @@ public sealed class OfficeBindingTests
             ["MAT_PUBLIC_URL"] = "https://drive.example.com",
             ["MAT_INTERNAL_URL"] = "http://mattiverse-matdrive-web:4810",
         });
-        var office = await app.Bindings.GetAsync(OfficeService.Capability);
-        Assert.Equal(MatBindingSource.Variables, office.Source);
+        var office = Of(await app.Bindings.GetAsync(OfficeService.Capability));
+        Assert.Equal(nameof(MatBindingSource.Variables), office.Source);
         Assert.True(app.Bindings.IsFixed(OfficeService.Capability));
 
         // nothing is used before the formats of this binding are there
-        Assert.Empty(await OfficeService.ActiveKindsAsync(t.Db, app.Bindings));
+        Assert.Empty(await OfficeService.ActiveKindsAsync(t.Db, new ShellOfficeBindings(app.Bindings)));
         Assert.True((await OfficeService.StatusAsync(t.Db, office)).Pending);
 
         var fake = new FakeOffice("http://office-vars:4820");
         var fetched = await OfficeService.RefreshAsync(t.Db, fake.Client(), office);
         Assert.True(fetched.Ok, fetched.Error);
-        Assert.Equal(["docs", "sheets"], (await OfficeService.ActiveKindsAsync(t.Db, app.Bindings)).Select(k => k.Kind));
+        Assert.Equal(["docs", "sheets"], (await OfficeService.ActiveKindsAsync(t.Db, new ShellOfficeBindings(app.Bindings))).Select(k => k.Kind));
         var call = Assert.Single(fake.Calls);
         Assert.Equal("GET http://office-vars:4820/api/provides/office.edit/formats", call.Line);
         Assert.Equal(Key, call.Key);
@@ -99,7 +100,7 @@ public sealed class OfficeBindingTests
 
         // a session: the editor reads the file at MAT_INTERNAL_URL, the browser comes back to MAT_PUBLIC_URL and goes to the public address of the editor
         var (ada, file) = await FileAsync(t, "Report.docx");
-        var opened = await OfficeService.OpenAsync(t.Db, app.Protection, fake.Client(), office, app.Settings, Actor.Of(ada), file, "http://localhost:4810", "en");
+        var opened = await OpenAsync(app, fake, t.Db, office, ada, file, "en");
         Assert.True(opened.Ok, opened.Error);
         Assert.Equal("https://office.example.com/docs/edit/1?session=s1", opened.Value);
         var session = fake.Calls[^1];
@@ -123,17 +124,17 @@ public sealed class OfficeBindingTests
         using var app = Platform.Create();
         Assert.True(app.Bindings.CanBindByHand);
         Assert.Empty(await app.Bindings.SaveByHandAsync(OfficeService.Capability, Values("http://office-hand:4820/", null, Key), "en"));
-        var office = await app.Bindings.GetAsync(OfficeService.Capability);
-        Assert.Equal(MatBindingSource.ByHand, office.Source);
+        var office = Of(await app.Bindings.GetAsync(OfficeService.Capability));
+        Assert.Equal(nameof(MatBindingSource.ByHand), office.Source);
         Assert.Equal("http://office-hand:4820", office.ServerUrl);
 
         var fake = new FakeOffice("http://office-hand:4820");
         Assert.True((await OfficeService.RefreshAsync(t.Db, fake.Client(), office)).Ok);
-        Assert.Equal(2, (await OfficeService.ActiveKindsAsync(t.Db, app.Bindings)).Count);
+        Assert.Equal(2, (await OfficeService.ActiveKindsAsync(t.Db, new ShellOfficeBindings(app.Bindings))).Count);
 
         // without an internal address the server calls go to the public one, and the content address is the request's (no address is configured)
         var (ada, file) = await FileAsync(t, "Budget.xlsx");
-        var opened = await OfficeService.OpenAsync(t.Db, app.Protection, fake.Client(), office, app.Settings, Actor.Of(ada), file, "http://localhost:4810", "de");
+        var opened = await OpenAsync(app, fake, t.Db, office, ada, file, "de");
         Assert.True(opened.Ok, opened.Error);
         Assert.StartsWith("http://office-hand:4820/docs/edit/", opened.Value, StringComparison.Ordinal);
         using (var body = JsonDocument.Parse(fake.Calls[^1].Body!))
@@ -143,16 +144,16 @@ public sealed class OfficeBindingTests
 
         // a new key by hand: the formats of the old one are not used, and they are due
         Assert.Empty(await app.Bindings.SaveByHandAsync(OfficeService.Capability, Values("http://office-hand:4820", null, "mat_second"), "en"));
-        var renewed = await app.Bindings.GetAsync(OfficeService.Capability);
-        Assert.Empty(await OfficeService.ActiveKindsAsync(t.Db, app.Bindings));
-        Assert.True(OfficeService.NeedsRefresh(await SettingsStore.LoadAsync(t.Db), renewed, DateTime.UtcNow));
+        var renewed = Of(await app.Bindings.GetAsync(OfficeService.Capability));
+        Assert.Empty(await OfficeService.ActiveKindsAsync(t.Db, new ShellOfficeBindings(app.Bindings)));
+        Assert.True(OfficeService.NeedsRefresh(await DriveSettings.LoadAsync(t.Db), renewed, DateTime.UtcNow));
         fake.Key = "mat_second";
         Assert.True((await OfficeService.RefreshAsync(t.Db, fake.Client(), renewed)).Ok);
-        Assert.Equal(2, (await OfficeService.ActiveKindsAsync(t.Db, app.Bindings)).Count);
+        Assert.Equal(2, (await OfficeService.ActiveKindsAsync(t.Db, new ShellOfficeBindings(app.Bindings))).Count);
 
         // disconnected: nothing opens in the editor any more
         Assert.True(await app.Bindings.ClearByHandAsync(OfficeService.Capability));
-        Assert.Empty(await OfficeService.ActiveKindsAsync(t.Db, app.Bindings));
+        Assert.Empty(await OfficeService.ActiveKindsAsync(t.Db, new ShellOfficeBindings(app.Bindings)));
     }
 
     [DbFact]
@@ -161,7 +162,7 @@ public sealed class OfficeBindingTests
         await using var t = await TestDatabase.CreateAsync();
         using var app = Platform.Create();
         Assert.Empty(await app.Bindings.SaveByHandAsync(OfficeService.Capability, Values("http://office-wrong:4820", null, "mat_wrong"), "en"));
-        var office = await app.Bindings.GetAsync(OfficeService.Capability);
+        var office = Of(await app.Bindings.GetAsync(OfficeService.Capability));
 
         var fake = new FakeOffice("http://office-wrong:4820");
         var fetched = await OfficeService.RefreshAsync(t.Db, fake.Client(), office);
@@ -174,12 +175,12 @@ public sealed class OfficeBindingTests
 
         // tried at both places of the endpoints, then again only after five minutes
         Assert.Equal(2, fake.Calls.Count);
-        Assert.False(OfficeService.NeedsRefresh(await SettingsStore.LoadAsync(t.Db), office, DateTime.UtcNow));
-        Assert.True(OfficeService.NeedsRefresh(await SettingsStore.LoadAsync(t.Db), office, DateTime.UtcNow.AddMinutes(6)));
+        Assert.False(OfficeService.NeedsRefresh(await DriveSettings.LoadAsync(t.Db), office, DateTime.UtcNow));
+        Assert.True(OfficeService.NeedsRefresh(await DriveSettings.LoadAsync(t.Db), office, DateTime.UtcNow.AddMinutes(6)));
 
         // an address nobody answers at is "unreachable"
         Assert.Empty(await app.Bindings.SaveByHandAsync(OfficeService.Capability, Values("http://office-down:4820", null, Key), "en"));
-        var down = await app.Bindings.GetAsync(OfficeService.Capability);
+        var down = Of(await app.Bindings.GetAsync(OfficeService.Capability));
         Assert.False((await OfficeService.RefreshAsync(t.Db, new FakeOffice("http://office-down:4820") { Down = true }.Client(), down)).Ok);
         Assert.Equal("Unreachable", (await OfficeService.StatusAsync(t.Db, down)).Problem);
     }
@@ -190,7 +191,7 @@ public sealed class OfficeBindingTests
         await using var t = await TestDatabase.CreateAsync();
         using var app = Platform.Create();
         Assert.Empty(await app.Bindings.SaveByHandAsync(OfficeService.Capability, Values("http://office-old:4820", null, Key), "en"));
-        var office = await app.Bindings.GetAsync(OfficeService.Capability);
+        var office = Of(await app.Bindings.GetAsync(OfficeService.Capability));
 
         var fake = new FakeOffice("http://office-old:4820") { OldPaths = true };
         Assert.True((await OfficeService.RefreshAsync(t.Db, fake.Client(), office)).Ok);
@@ -198,7 +199,7 @@ public sealed class OfficeBindingTests
 
         // the place that answered is remembered: the session goes there at once
         var (ada, file) = await FileAsync(t, "Report.docx");
-        Assert.True((await OfficeService.OpenAsync(t.Db, app.Protection, fake.Client(), office, app.Settings, Actor.Of(ada), file, "http://localhost:4810", "en")).Ok);
+        Assert.True((await OpenAsync(app, fake, t.Db, office, ada, file, "en")).Ok);
         Assert.Equal("POST http://office-old:4820/api/v1/host/sessions", fake.Calls[^1].Line);
         Assert.Equal(3, fake.Calls.Count);
     }
@@ -208,18 +209,18 @@ public sealed class OfficeBindingTests
     {
         await using var t = await TestDatabase.CreateAsync();
         using var app = Platform.Create();
-        await OldSettingsAsync(t.Db, app.Protection, enabled: true);
+        await OldSettingsAsync(t.Accounts, app.Protection, enabled: true);
 
-        Assert.Equal(OldOfficeSettings.Moved, await OfficeService.MoveOldSettingsAsync(t.Db, app.Protection, app.Bindings, app.Store));
-        var office = await app.Bindings.GetAsync(OfficeService.Capability);
-        Assert.Equal(MatBindingSource.ByHand, office.Source);
+        Assert.Equal(OldOfficeSettings.Moved, await OldOfficeSettingsMove.MoveOldSettingsAsync(t.Accounts, app.Protection, app.Bindings, app.Store));
+        var office = Of(await app.Bindings.GetAsync(OfficeService.Capability));
+        Assert.Equal(nameof(MatBindingSource.ByHand), office.Source);
         Assert.Equal("http://localhost:4820", office.Url);
         Assert.Equal("http://host.docker.internal:4820", office.ServerUrl);
         Assert.Equal("mo_old-key", office.Key);
 
         // the old values are gone, the address of MatDrive for other apps is MatDrive's own and stays
-        var s = await SettingsStore.LoadAsync(t.Db);
-        await t.Db.Entry(s).ReloadAsync();
+        var s = await SettingsStore.LoadAsync(t.Accounts);
+        await t.Accounts.Entry(s).ReloadAsync();
         Assert.False(s.OfficeEnabled);
         Assert.Null(s.OfficeUrl);
         Assert.Null(s.OfficeInternalUrl);
@@ -228,8 +229,8 @@ public sealed class OfficeBindingTests
 
         // once: a second start finds nothing, and a disconnect by hand stays a disconnect
         Assert.True(await app.Bindings.ClearByHandAsync(OfficeService.Capability));
-        Assert.Equal(OldOfficeSettings.None, await OfficeService.MoveOldSettingsAsync(t.Db, app.Protection, app.Bindings, app.Store));
-        Assert.False((await app.Bindings.GetAsync(OfficeService.Capability)).IsBound);
+        Assert.Equal(OldOfficeSettings.None, await OldOfficeSettingsMove.MoveOldSettingsAsync(t.Accounts, app.Protection, app.Bindings, app.Store));
+        Assert.False((Of(await app.Bindings.GetAsync(OfficeService.Capability))).IsBound);
     }
 
     [DbFact]
@@ -240,36 +241,47 @@ public sealed class OfficeBindingTests
         // the variables bind office.edit: the old values stay for later
         using (var bound = Platform.Create(new Dictionary<string, string?> { ["MAT_OFFICE_EDIT_URL"] = "https://office.example.com", ["MAT_OFFICE_EDIT_KEY"] = Key }))
         {
-            await OldSettingsAsync(t.Db, bound.Protection, enabled: true);
-            Assert.Equal(OldOfficeSettings.Kept, await OfficeService.MoveOldSettingsAsync(t.Db, bound.Protection, bound.Bindings, bound.Store));
-            Assert.NotNull((await SettingsStore.LoadAsync(t.Db)).OfficeKeyProtected);
+            await OldSettingsAsync(t.Accounts, bound.Protection, enabled: true);
+            Assert.Equal(OldOfficeSettings.Kept, await OldOfficeSettingsMove.MoveOldSettingsAsync(t.Accounts, bound.Protection, bound.Bindings, bound.Store));
+            Assert.NotNull((await SettingsStore.LoadAsync(t.Accounts)).OfficeKeyProtected);
             Assert.Null(await bound.Store.UsedAsync(OfficeService.Capability));
         }
 
         // switched off: not moved (bound would mean on), cleared
         using (var app = Platform.Create())
         {
-            await OldSettingsAsync(t.Db, app.Protection, enabled: false);
-            Assert.Equal(OldOfficeSettings.Dropped, await OfficeService.MoveOldSettingsAsync(t.Db, app.Protection, app.Bindings, app.Store));
-            Assert.False((await app.Bindings.GetAsync(OfficeService.Capability)).IsBound);
-            Assert.Null((await SettingsStore.LoadAsync(t.Db)).OfficeUrl);
+            await OldSettingsAsync(t.Accounts, app.Protection, enabled: false);
+            Assert.Equal(OldOfficeSettings.Dropped, await OldOfficeSettingsMove.MoveOldSettingsAsync(t.Accounts, app.Protection, app.Bindings, app.Store));
+            Assert.False((Of(await app.Bindings.GetAsync(OfficeService.Capability))).IsBound);
+            Assert.Null((await SettingsStore.LoadAsync(t.Accounts)).OfficeUrl);
         }
 
         // something was entered by hand already: that wins, the old values go
         using (var app = Platform.Create())
         {
             Assert.Empty(await app.Bindings.SaveByHandAsync(OfficeService.Capability, Values("http://office-new:4820", null, "mat_new"), "en"));
-            await OldSettingsAsync(t.Db, app.Protection, enabled: true);
-            Assert.Equal(OldOfficeSettings.Dropped, await OfficeService.MoveOldSettingsAsync(t.Db, app.Protection, app.Bindings, app.Store));
-            Assert.Equal("mat_new", (await app.Bindings.GetAsync(OfficeService.Capability)).Key);
-            Assert.Null((await SettingsStore.LoadAsync(t.Db)).OfficeKeyProtected);
+            await OldSettingsAsync(t.Accounts, app.Protection, enabled: true);
+            Assert.Equal(OldOfficeSettings.Dropped, await OldOfficeSettingsMove.MoveOldSettingsAsync(t.Accounts, app.Protection, app.Bindings, app.Store));
+            Assert.Equal("mat_new", (Of(await app.Bindings.GetAsync(OfficeService.Capability))).Key);
+            Assert.Null((await SettingsStore.LoadAsync(t.Accounts)).OfficeKeyProtected);
         }
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
-    private static MatBinding Binding(string server, string key)
-        => new(OfficeService.Capability, MatBindingSource.Variables, new Dictionary<string, string> { [MatCapabilities.Url] = server, [MatCapabilities.Key] = key });
+    private static MatDrive.Hosting.OfficeBinding Binding(string server, string key)
+        => Of(new MatBinding(OfficeService.Capability, MatBindingSource.Variables, new Dictionary<string, string> { [MatCapabilities.Url] = server, [MatCapabilities.Key] = key }));
+
+    /// <summary>MatPlatform's binding as the product sees it (the shell's seam).</summary>
+    private static MatDrive.Hosting.OfficeBinding Of(MatBinding binding) => ShellOfficeBindings.From(binding);
+
+    /// <summary>Opens a file as the page does: the host's public address (MAT_PUBLIC_URL, else the request's) and its address for other apps (MAT_INTERNAL_URL, else the public one).</summary>
+    private static Task<Outcome<string>> OpenAsync(Platform app, FakeOffice fake, MatDriveDb db, MatDrive.Hosting.OfficeBinding office, long person, long file, string language)
+    {
+        var origin = app.Settings.AppPublicUrl ?? "http://localhost:4810";
+        var forApps = app.Settings.AppInternalUrl ?? origin;
+        return OfficeService.OpenAsync(db, app.Protection, fake.Client(), office, new MatDrive.Hosting.DriveOptions(), Actor.Of(person), file, origin, forApps, language);
+    }
 
     private static Dictionary<string, string?> Values(string url, string? internalUrl, string key)
         => new() { [MatCapabilities.Url] = url, [MatCapabilities.InternalUrl] = internalUrl, [MatCapabilities.Key] = key };
@@ -280,7 +292,7 @@ public sealed class OfficeBindingTests
         s.OfficeEnabled = enabled;
         s.OfficeUrl = "http://localhost:4820";
         s.OfficeInternalUrl = "http://host.docker.internal:4820";
-        s.OfficeKeyProtected = protection.CreateProtector(OfficeService.OldKeyPurpose).Protect("mo_old-key");
+        s.OfficeKeyProtected = protection.CreateProtector(OldOfficeSettingsMove.OldKeyPurpose).Protect("mo_old-key");
         s.DriveUrlForOffice = "http://host.docker.internal:4810";
         await db.SaveChangesAsync();
     }
@@ -291,7 +303,7 @@ public sealed class OfficeBindingTests
         var ada = await t.AddUserAsync("Ada" + Guid.NewGuid().ToString("N")[..6]);
         var drive = await DriveService.MyDriveAsync(t.Db, ada.Id);
         using var temp = new TempFolder();
-        var store = new BlobStore(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DataDirectory"] = temp.Root }).Build());
+        var store = new BlobStore(new MatDrive.Hosting.DriveOptions { FilesDirectory = temp.Root });
         var made = await FileService.UploadAsync(t.Db, store, Actor.Of(ada.Id), drive.Id, null, name, new MemoryStream(Encoding.UTF8.GetBytes("office")));
         Assert.True(made.Ok, made.Error);
         return (ada.Id, made.Value!.Id);

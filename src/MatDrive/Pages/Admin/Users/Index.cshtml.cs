@@ -6,7 +6,7 @@ using MatDrive.Services.Accounts;
 namespace MatDrive.Pages.Admin.Users;
 
 /// <summary>The accounts of the installation. An administrator sees how many models a person owns, never what is on them.</summary>
-public sealed class IndexModel(AppDbContext db) : AppPageModel
+public sealed class IndexModel(AppDbContext db, MatDriveDb drive) : AppPageModel
 {
     private const int PageSize = 25;
 
@@ -26,7 +26,7 @@ public sealed class IndexModel(AppDbContext db) : AppPageModel
         var sort = ListQuery.Text(Request, "sort") ?? "name";
         var desc = ListQuery.Descending(Request);
         var page = ListQuery.Page(Request);
-        var list = await UserAdmin.ListAsync(db, UserId, new UserCriteria(search, role, state, sort, desc, page, PageSize), HttpContext.RequestAborted)
+        var list = await UserAdmin.ListAsync(db, drive, UserId, new UserCriteria(search, role, state, sort, desc, page, PageSize), HttpContext.RequestAborted)
                    ?? new UserList([], 0, 0);
         Items = list.Items;
         var total = list.Total;

@@ -1,5 +1,5 @@
 /* MatDrive – the pages of an item: a new version from a file of the device (the tab "Versions"), with progress. */
-import { t, toast, token } from './util.js';
+import { t, toast, token, addr } from './util.js';
 
 document.addEventListener('click', e => {
   const button = e.target.closest('[data-upload-version]');
@@ -21,7 +21,7 @@ function send(button, file) {
   const before = label.textContent;
   button.disabled = true;
   const xhr = new XMLHttpRequest();
-  xhr.open('PUT', '/live/drive/version/' + button.dataset.uploadVersion);
+  xhr.open('PUT', addr('/live/drive/version/') + button.dataset.uploadVersion);
   xhr.setRequestHeader('RequestVerificationToken', token());
   xhr.setRequestHeader('Content-Type', 'application/octet-stream');
   xhr.upload.onprogress = ev => { if (ev.lengthComputable) label.textContent = t('Drive.UploadingPercent', Math.round(ev.loaded / ev.total * 100)); };

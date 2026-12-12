@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MatDrive.Pages.Drive;
 
 /// <summary>The text editor of MatDrive (like MatFile): text and code files up to 5 MB; every save is a version (saves within 10 minutes replace the last one).</summary>
-public sealed class EditModel(AppDbContext db) : ItemPageModel(db)
+public sealed class EditModel(MatDriveDb db) : ItemPageModel(db)
 {
     public string Language { get; private set; } = "plain";
 

@@ -1,7 +1,5 @@
 using MatDrive.Data;
 using MatDrive.Localization;
-using MatDrive.Services.Accounts;
-using MatDrive.Services.Auth;
 using MatDrive.Services.Files;
 using Microsoft.EntityFrameworkCore;
 
@@ -75,9 +73,9 @@ public static class LocationAdmin
 
     // ---- list ---------------------------------------------------------------------------------------------------------------------
 
-    public static async Task<LocationList?> ListAsync(AppDbContext db, LocationConnections connections, long adminId, LocationCriteria criteria, CancellationToken ct = default)
+    public static async Task<LocationList?> ListAsync(MatDriveDb db, LocationConnections connections, long adminId, LocationCriteria criteria, CancellationToken ct = default)
     {
-        if (!await UserAdmin.IsAdminAsync(db, adminId, ct))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct))
         {
             return null;
         }
@@ -143,9 +141,9 @@ public static class LocationAdmin
 
     // ---- one location -------------------------------------------------------------------------------------------------------------
 
-    public static async Task<LocationDetail?> GetAsync(AppDbContext db, LocationConnections connections, long adminId, long id, CancellationToken ct = default)
+    public static async Task<LocationDetail?> GetAsync(MatDriveDb db, LocationConnections connections, long adminId, long id, CancellationToken ct = default)
     {
-        if (!await UserAdmin.IsAdminAsync(db, adminId, ct))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct))
         {
             return null;
         }
@@ -156,9 +154,9 @@ public static class LocationAdmin
     }
 
     /// <summary>Creates (<paramref name="id"/> null) or changes a location. Answers its id, or the errors by field (or Denied / not found as null id and no error).</summary>
-    public static async Task<(long? Id, List<FieldError> Errors)> SaveAsync(AppDbContext db, LocationConnections connections, long adminId, long? id, LocationInput input, CancellationToken ct = default)
+    public static async Task<(long? Id, List<FieldError> Errors)> SaveAsync(MatDriveDb db, LocationConnections connections, long adminId, long? id, LocationInput input, CancellationToken ct = default)
     {
-        if (!await UserAdmin.IsAdminAsync(db, adminId, ct))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct))
         {
             return (null, []);
         }
@@ -208,9 +206,9 @@ public static class LocationAdmin
     }
 
     /// <summary>Tries the connection with the values of the form (a stored secret is used when the field is empty), without saving anything.</summary>
-    public static async Task<Outcome<LocationStatus>> TestAsync(AppDbContext db, LocationConnections connections, long adminId, long? id, LocationInput input, CancellationToken ct = default)
+    public static async Task<Outcome<LocationStatus>> TestAsync(MatDriveDb db, LocationConnections connections, long adminId, long? id, LocationInput input, CancellationToken ct = default)
     {
-        if (!await UserAdmin.IsAdminAsync(db, adminId, ct))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct))
         {
             return Outcome<LocationStatus>.Denied();
         }
@@ -249,9 +247,9 @@ public static class LocationAdmin
     }
 
     /// <summary>Removes a location from MatDrive (soft delete). Its files stay where they are.</summary>
-    public static async Task<bool> DeleteAsync(AppDbContext db, LocationConnections connections, long adminId, long id, CancellationToken ct = default)
+    public static async Task<bool> DeleteAsync(MatDriveDb db, LocationConnections connections, long adminId, long id, CancellationToken ct = default)
     {
-        if (!await UserAdmin.IsAdminAsync(db, adminId, ct))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct))
         {
             return false;
         }
@@ -274,14 +272,14 @@ public static class LocationAdmin
     }
 
     /// <summary>Checks every active location now (the button of the list, the action of the platform).</summary>
-    public static async Task<LocationCheckSummary?> CheckAllAsync(AppDbContext db, LocationMonitor monitor, long adminId, CancellationToken ct = default)
-        => await UserAdmin.IsAdminAsync(db, adminId, ct) ? await monitor.CheckAllAsync(ct) : null;
+    public static async Task<LocationCheckSummary?> CheckAllAsync(MatDriveDb db, LocationMonitor monitor, long adminId, CancellationToken ct = default)
+        => await PeopleService.IsAdminAsync(db, adminId, ct) ? await monitor.CheckAllAsync(ct) : null;
 
     // ---- access -------------------------------------------------------------------------------------------------------------------
 
-    public static async Task<LocationAccessInfo?> AccessAsync(AppDbContext db, long adminId, long id, CancellationToken ct = default)
+    public static async Task<LocationAccessInfo?> AccessAsync(MatDriveDb db, long adminId, long id, CancellationToken ct = default)
     {
-        if (!await UserAdmin.IsAdminAsync(db, adminId, ct))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct))
         {
             return null;
         }
@@ -293,16 +291,16 @@ public static class LocationAdmin
         }
 
         var people = await db.StorageLocationAccess.AsNoTracking().Where(a => a.LocationId == id)
-            .Join(db.Users, a => a.UserId, u => u.Id, (a, u) => new LocationPerson(u.Id, u.DisplayName, u.Email, a.Role))
+            .Join(db.People, a => a.UserId, u => u.Id, (a, u) => new LocationPerson(u.Id, u.DisplayName, u.Email, a.Role))
             .ToListAsync(ct);
         people = people.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         return new LocationAccessInfo(l.Id, l.Name, l.IsActive, l.IsReadOnly, l.ForEveryone, l.EveryoneRole, people);
     }
 
     /// <summary>Everybody gets a role on the location (Viewer or Editor), or nobody (None): then only the people of the list.</summary>
-    public static async Task<bool> SetEveryoneAsync(AppDbContext db, long adminId, long id, AccessRole role, CancellationToken ct = default)
+    public static async Task<bool> SetEveryoneAsync(MatDriveDb db, long adminId, long id, AccessRole role, CancellationToken ct = default)
     {
-        if (!await UserAdmin.IsAdminAsync(db, adminId, ct) || (role != AccessRole.None && !Roles.Contains(role)))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct) || (role != AccessRole.None && !Roles.Contains(role)))
         {
             return false;
         }
@@ -326,9 +324,9 @@ public static class LocationAdmin
     }
 
     /// <summary>Adds a person by the address of their account (or changes their role when they are on the list already).</summary>
-    public static async Task<Outcome<LocationPerson>> AddPersonAsync(AppDbContext db, long adminId, long id, string? email, AccessRole role, CancellationToken ct = default)
+    public static async Task<Outcome<LocationPerson>> AddPersonAsync(MatDriveDb db, long adminId, long id, string? email, AccessRole role, CancellationToken ct = default)
     {
-        if (!await UserAdmin.IsAdminAsync(db, adminId, ct) || !Roles.Contains(role))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct) || !Roles.Contains(role))
         {
             return Outcome<LocationPerson>.Denied();
         }
@@ -345,7 +343,7 @@ public static class LocationAdmin
             return Outcome<LocationPerson>.Fail(Text.T("Locations.Access.EmailRequired"));
         }
 
-        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == address, ct);
+        var user = await db.People.AsNoTracking().FirstOrDefaultAsync(u => u.Email == address, ct);
         if (user is null)
         {
             return Outcome<LocationPerson>.Fail(Text.T("Locations.Access.NoAccount", address));
@@ -366,40 +364,40 @@ public static class LocationAdmin
         return Outcome<LocationPerson>.Success(new LocationPerson(user.Id, user.DisplayName, user.Email, role));
     }
 
-    public static async Task<bool> SetPersonAsync(AppDbContext db, long adminId, long id, long userId, AccessRole role, CancellationToken ct = default)
+    public static async Task<bool> SetPersonAsync(MatDriveDb db, long adminId, long id, long userId, AccessRole role, CancellationToken ct = default)
     {
-        if (!await UserAdmin.IsAdminAsync(db, adminId, ct) || !Roles.Contains(role))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct) || !Roles.Contains(role))
         {
             return false;
         }
 
-        var entry = await db.StorageLocationAccess.Include(a => a.Location).Include(a => a.User).FirstOrDefaultAsync(a => a.LocationId == id && a.UserId == userId, ct);
+        var entry = await db.StorageLocationAccess.Include(a => a.Location).Include(a => a.Person).FirstOrDefaultAsync(a => a.LocationId == id && a.UserId == userId, ct);
         if (entry is null || entry.Location is null)
         {
             return false;
         }
 
         entry.Role = role;
-        ActivityLog.Add(db, adminId, "location", detail: $"access {entry.User?.Email} {role.ToString().ToLowerInvariant()}", target: entry.Location.Name);
+        ActivityLog.Add(db, adminId, "location", detail: $"access {entry.Person?.Email} {role.ToString().ToLowerInvariant()}", target: entry.Location.Name);
         await db.SaveChangesAsync(ct);
         return true;
     }
 
-    public static async Task<bool> RemovePersonAsync(AppDbContext db, long adminId, long id, long userId, CancellationToken ct = default)
+    public static async Task<bool> RemovePersonAsync(MatDriveDb db, long adminId, long id, long userId, CancellationToken ct = default)
     {
-        if (!await UserAdmin.IsAdminAsync(db, adminId, ct))
+        if (!await PeopleService.IsAdminAsync(db, adminId, ct))
         {
             return false;
         }
 
-        var entry = await db.StorageLocationAccess.Include(a => a.Location).Include(a => a.User).FirstOrDefaultAsync(a => a.LocationId == id && a.UserId == userId, ct);
+        var entry = await db.StorageLocationAccess.Include(a => a.Location).Include(a => a.Person).FirstOrDefaultAsync(a => a.LocationId == id && a.UserId == userId, ct);
         if (entry is null || entry.Location is null)
         {
             return false;
         }
 
         db.StorageLocationAccess.Remove(entry);
-        ActivityLog.Add(db, adminId, "location", detail: $"access {entry.User?.Email} removed", target: entry.Location.Name);
+        ActivityLog.Add(db, adminId, "location", detail: $"access {entry.Person?.Email} removed", target: entry.Location.Name);
         await db.SaveChangesAsync(ct);
         return true;
     }

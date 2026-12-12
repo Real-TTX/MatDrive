@@ -1,0 +1,6 @@
+{
+  "Account.Login.Email.Required": { "en": "Please enter the email address.", "de": "Bitte die E-Mail-Adresse eingeben." },
+  "Account.Password.ContainsEmail": { "en": "The password must not contain the email address.", "de": "Das Passwort darf die E-Mail-Adresse nicht enthalten." },
+  "Account.Password.TooLong": { "en": "The password is too long.", "de": "Das Passwort ist zu lang." },
+  "Account.Password.TooShort": { "en": "The password needs at least {0} characters.", "de": "Das Passwort braucht mindestens {0} Zeichen." }
+}

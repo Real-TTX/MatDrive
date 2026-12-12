@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MatDrive.Pages.Drive.Item;
 
 /// <summary>A link of an item: who may do what (look; for a folder also add files), a password, a date until which it works, whether downloads are allowed. Managers only.</summary>
-public sealed class LinkModel(AppDbContext db, PasswordService passwords, InstanceService instance) : ItemPageModel(db)
+public sealed class LinkModel(MatDriveDb db, PasswordService passwords) : ItemPageModel(db)
 {
     [BindProperty(SupportsGet = true, Name = "link")] public long? LinkId { get; set; }
 
@@ -52,8 +52,7 @@ public sealed class LinkModel(AppDbContext db, PasswordService passwords, Instan
             Expires = link.ExpiresDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
             AllowDownload = link.AllowDownload;
             Note = link.Note ?? string.Empty;
-            var (_, publicUrl) = await instance.SettingsAsync();
-            Address = $"{publicUrl ?? $"{Request.Scheme}://{Request.Host}"}/l/{link.Token:N}";
+            Address = $"{await OriginAsync()}{Where.Prefix}/l/{link.Token:N}";
         }
 
         return Page();
@@ -91,7 +90,7 @@ public sealed class LinkModel(AppDbContext db, PasswordService passwords, Instan
         }
 
         Flash(Text.T(IsNew ? "Links.Created" : "Common.Saved"));
-        return LocalRedirect($"/drive/item/{id}/link?link={saved.Value!.Id}");
+        return LocalRedirect(Where.At($"/drive/item/{id}/link?link={saved.Value!.Id}"));
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(long id)
@@ -102,7 +101,7 @@ public sealed class LinkModel(AppDbContext db, PasswordService passwords, Instan
         }
 
         Flash(Text.T("Links.Deleted"));
-        return LocalRedirect($"/drive/item/{id}/sharing");
+        return LocalRedirect(Where.At($"/drive/item/{id}/sharing"));
     }
 
     private async Task<bool> ReadyAsync(long id)

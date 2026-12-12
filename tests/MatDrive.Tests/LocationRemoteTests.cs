@@ -40,8 +40,8 @@ public sealed class LocationRemoteTests : IDisposable
             _servers[pair[0].Trim()] = pair[1].Trim();
         }
 
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["StorageRoot"] = Path.GetTempPath(), ["DataDirectory"] = Path.Combine(Path.GetTempPath(), "matdrive-remote-test-data") }).Build();
-        _connections = new LocationConnections(new EphemeralDataProtectionProvider(), new PlainHttp(), configuration);
+        var options = new MatDrive.Hosting.DriveOptions { StorageRoot = Path.GetTempPath(), DataDirectory = Path.Combine(Path.GetTempPath(), "matdrive-remote-test-data") };
+        _connections = new LocationConnections(new EphemeralDataProtectionProvider(), new PlainHttp(), options);
     }
 
     [RemoteFact]

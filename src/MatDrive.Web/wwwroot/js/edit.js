@@ -1,6 +1,6 @@
 /* MatDrive – the text editor: loads the text, keeps Tab as a tab, shows line and column, saves with Ctrl+S or the button (with the ETag it started from:
    a file changed meanwhile is not overwritten), warns before leaving with unsaved changes. */
-import { t, request, toast } from './util.js';
+import { t, request, toast, addr } from './util.js';
 
 const root = document.getElementById('md-editor');
 if (root) {
@@ -31,7 +31,7 @@ if (root) {
   wrap.addEventListener('change', applyWrap);
   applyWrap();
 
-  request('GET', '/live/drive/text/' + id).then(r => {
+  request('GET', addr('/live/drive/text/') + id).then(r => {
     area.value = r.text;
     saved = r.text;
     etag = r.etag;
@@ -45,7 +45,7 @@ if (root) {
     const text = area.value;
     state.textContent = t('Editor.Saving');
     try {
-      const r = await request('PUT', '/live/drive/text/' + id, { text, etag });
+      const r = await request('PUT', addr('/live/drive/text/') + id, { text, etag });
       etag = r.etag;
       saved = text;
       paint();

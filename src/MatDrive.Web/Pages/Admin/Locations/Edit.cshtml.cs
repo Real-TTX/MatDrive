@@ -10,7 +10,7 @@ namespace MatDrive.Pages.Admin.Locations;
 /// The tab "General" of a location: name, type and the fields of the type (only those that make sense for it), read-only, active, a note; "Test connection" tries
 /// the values of the form without saving them. Passwords and keys are never sent back to the browser: an empty field keeps what is stored.
 /// </summary>
-public sealed class EditModel(AppDbContext db, LocationConnections connections) : AppPageModel
+public sealed class EditModel(MatDriveDb db, LocationConnections connections) : AppPageModel
 {
     [BindProperty(SupportsGet = true)] public long? Id { get; set; }
 
@@ -120,11 +120,11 @@ public sealed class EditModel(AppDbContext db, LocationConnections connections) 
             if (Id is null)
             {
                 Flash(Text.T("Locations.Created", Name.Trim()));
-                return LocalRedirect($"/Admin/Locations/Access?id={id}");
+                return LocalRedirect(Where.At($"/Admin/Locations/Access?id={id}"));
             }
 
             Flash(Text.T("Common.SavedNamed", Name.Trim()));
-            return LocalRedirect("/Admin/Locations");
+            return LocalRedirect(Where.At("/Admin/Locations"));
         }
 
         if (errors.Count == 0)
@@ -158,7 +158,7 @@ public sealed class EditModel(AppDbContext db, LocationConnections connections) 
         }
 
         Flash(Text.T("Locations.Deleted", Name.Trim()));
-        return LocalRedirect("/Admin/Locations");
+        return LocalRedirect(Where.At("/Admin/Locations"));
     }
 
     private LocationInput Input() => new(Name, Kind, RootPath, Host, Port, Share, Username, Password, ClearPassword, Domain, WebDavUrl, UseTls, AcceptAnyCertificate, UseKey, PrivateKey,

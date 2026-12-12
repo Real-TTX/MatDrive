@@ -16,7 +16,7 @@ public sealed class AppPasswordsModel(AppDbContext db) : AppPageModel
 
     public string DavAddress => $"{Request.Scheme}://{Request.Host}/dav/";
 
-    public string Email => Me.Snapshot?.Email ?? string.Empty;
+    public string Email => HttpContext.RequestServices.GetRequiredService<MatDrive.Services.CurrentUser>().Snapshot?.Email ?? string.Empty;
 
     public string Zone => Me.TimeZone;
 

@@ -1,4 +1,5 @@
 using MatDrive.Data;
+using MatDrive.Hosting;
 using MatDrive.Localization;
 using MatDrive.Services;
 using MatDrive.Services.Files;
@@ -12,7 +13,7 @@ namespace MatDrive.Pages.Public;
 /// A shared link (<c>/l/&lt;secret&gt;</c>), for anybody who has it: a password first when the link has one; a file is shown (preview) and downloaded; a folder is browsed
 /// (<c>?f=</c> a folder below it), downloaded as zip, and – with the right to add – takes uploads. A link that is wrong, off or expired answers 404.
 /// </summary>
-public sealed class LinkModel(AppDbContext db, PasswordService passwords, IDataProtectionProvider protection, CurrentUser me) : PageModel
+public sealed class LinkModel(MatDriveDb db, PasswordService passwords, IDataProtectionProvider protection, CurrentPerson me, DriveOptions where) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Token { get; set; }
 
@@ -30,7 +31,7 @@ public sealed class LinkModel(AppDbContext db, PasswordService passwords, IDataP
 
     public NodePage Listing { get; private set; } = new([], 0);
 
-    public string Base => "/l/" + Token.ToString("N");
+    public string Base => where.At("/l/" + Token.ToString("N"));
 
     public bool CanUpload => Link.Link.Role >= AccessRole.Editor && Link.Node.Kind == NodeKind.Folder;
 

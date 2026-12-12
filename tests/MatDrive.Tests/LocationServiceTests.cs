@@ -314,7 +314,7 @@ public sealed class LocationServiceTests
         Assert.Contains(await t.Db.Activities.AsNoTracking().Select(a => a.Detail).ToListAsync(), d => d == "delete");
     }
 
-    private static Task<LocationWrite> Upload(AppDbContext db, Bed bed, long userId, long id, string path, string text = "x", LocationConflict conflict = LocationConflict.Ask)
+    private static Task<LocationWrite> Upload(MatDriveDb db, Bed bed, long userId, long id, string path, string text = "x", LocationConflict conflict = LocationConflict.Ask)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
         return LocationService.UploadAsync(db, bed.Connections, userId, id, "/", path, new MemoryStream(bytes), bytes.Length, conflict);
@@ -334,9 +334,9 @@ public sealed class LocationServiceTests
             Directory.CreateDirectory(Other);
             Data = dataInsideStorage ? Path.Combine(Storage, "data") : _temp.Make("data");
             Directory.CreateDirectory(Data);
-            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["StorageRoot"] = Storage, ["DataDirectory"] = Data }).Build();
-            Connections = new LocationConnections(new EphemeralDataProtectionProvider(), new PlainHttp(), configuration);
-            Store = new BlobStore(configuration);
+            var options = new MatDrive.Hosting.DriveOptions { StorageRoot = Storage, DataDirectory = Data, FilesDirectory = Data };
+            Connections = new LocationConnections(new EphemeralDataProtectionProvider(), new PlainHttp(), options);
+            Store = new BlobStore(options);
         }
 
         public string Root => _temp.Root;
@@ -356,14 +356,14 @@ public sealed class LocationServiceTests
         public LocationInput Local(string name, string folder)
             => new(name, LocationKind.Local, folder, null, null, null, null, null, false, null, null, false, false, false, null, false, true, null);
 
-        public async Task<long> CreateAsync(AppDbContext db, long adminId, LocationInput input)
+        public async Task<long> CreateAsync(MatDriveDb db, long adminId, LocationInput input)
         {
             var (id, errors) = await LocationAdmin.SaveAsync(db, Connections, adminId, null, input);
             Assert.Empty(errors);
             return id!.Value;
         }
 
-        public async Task SaveAsync(AppDbContext db, long adminId, long id, LocationInput input)
+        public async Task SaveAsync(MatDriveDb db, long adminId, long id, LocationInput input)
         {
             var (saved, errors) = await LocationAdmin.SaveAsync(db, Connections, adminId, id, input);
             Assert.Empty(errors);

@@ -6,7 +6,7 @@
     var canEdit = Model.Access.CanEdit && !Model.Node.InTrash;
 }
 
-<partial name="_ItemTabs" model="Model" />
+<partial name="_DriveItemTabs" model="Model" />
 
 <div class="mat-list">
     <md-table caption="@L["Item.Tab.Versions"]">
@@ -35,7 +35,7 @@
                     <td data-label="@L["Drive.Col.Size"]" class="mat-num mat-mono">@Ui.Bytes(v.Size)</td>
                     <td class="mat-table__cell-actions">
                         <div class="mat-table__actions">
-                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/files/@Model.Id/content?v=@v.Id&download=true" aria-label="@L["Versions.DownloadNamed", v.Number]" data-tip="@L["Drive.Download"]">@Ui.Icon("download")</a>
+                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@Where.Prefix/files/@Model.Id/content?v=@v.Id&download=true" aria-label="@L["Versions.DownloadNamed", v.Number]" data-tip="@L["Drive.Download"]">@Ui.Icon("download")</a>
                             @if (canEdit)
                             {
                                 <form method="post" asp-page-handler="Keep" asp-route-id="@Model.Id" asp-route-versionId="@v.Id" asp-route-keep="@(!v.KeepForever)">
@@ -70,5 +70,5 @@
 </div>
 
 @section Scripts {
-    <script type="module" src="~/js/item.js" asp-append-version="true"></script>
+    <script type="module" src="~/_content/MatDrive.Web/js/item.js" asp-append-version="true"></script>
 }

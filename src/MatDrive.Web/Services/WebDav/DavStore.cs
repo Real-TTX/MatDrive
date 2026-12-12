@@ -82,7 +82,7 @@ public static class DavStore
     public const string SharedWithMe = "Shared with me";
 
     /// <summary>Finds the place of a path (the segments below <c>/dav</c>).</summary>
-    public static async Task<DavLookup> ResolveAsync(AppDbContext db, DavUser user, IReadOnlyList<string> segments, CancellationToken ct = default)
+    public static async Task<DavLookup> ResolveAsync(MatDriveDb db, DavUser user, IReadOnlyList<string> segments, CancellationToken ct = default)
     {
         if (segments.Count == 0)
         {
@@ -177,7 +177,7 @@ public static class DavStore
     }
 
     /// <summary>The items in a place (one query for the children of a folder, however many there are).</summary>
-    public static async Task<IReadOnlyList<DavItem>> ChildrenAsync(AppDbContext db, DavUser user, DavTarget target, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<DavItem>> ChildrenAsync(MatDriveDb db, DavUser user, DavTarget target, CancellationToken ct = default)
     {
         switch (target.Place)
         {
@@ -213,7 +213,7 @@ public static class DavStore
     }
 
     /// <summary>The space of the drive of a place (the root: My Drive); null for what was shared by others (their space is theirs).</summary>
-    public static async Task<DavQuota?> QuotaAsync(AppDbContext db, BlobStore store, DavUser user, DavTarget target, CancellationToken ct = default)
+    public static async Task<DavQuota?> QuotaAsync(MatDriveDb db, BlobStore store, DavUser user, DavTarget target, CancellationToken ct = default)
     {
         var drive = target.Place switch
         {
@@ -233,7 +233,7 @@ public static class DavStore
     }
 
     /// <summary>The item of a node as the properties show it.</summary>
-    public static async Task<DavItem> ItemAsync(AppDbContext db, Node node, string name, AccessRole role, CancellationToken ct = default)
+    public static async Task<DavItem> ItemAsync(MatDriveDb db, Node node, string name, AccessRole role, CancellationToken ct = default)
     {
         var sha = node.CurrentVersionId is { } version
             ? await db.NodeVersions.AsNoTracking().Where(v => v.Id == version).Select(v => v.Sha256).FirstOrDefaultAsync(ct)
@@ -252,7 +252,7 @@ public static class DavStore
         public bool IsContainer => Place == DavPlace.DriveRoot || (Place == DavPlace.Node && Node!.Kind == NodeKind.Folder);
     }
 
-    private static async Task<DavTarget?> TargetAsync(AppDbContext db, DavUser user, Step step, IReadOnlyList<string> segments, CancellationToken ct)
+    private static async Task<DavTarget?> TargetAsync(MatDriveDb db, DavUser user, Step step, IReadOnlyList<string> segments, CancellationToken ct)
     {
         if (step.Place == DavPlace.DriveRoot)
         {
@@ -281,7 +281,7 @@ public static class DavStore
     private static DateTime Later(DateTime a, DateTime b) => a > b ? a : b;
 
     /// <summary>A child of a folder by name: in NFC first (how names are stored), then as sent and decomposed (a name stored by a Mac).</summary>
-    private static async Task<Node?> FindChildAsync(AppDbContext db, long driveId, long? parentId, string segment, CancellationToken ct)
+    private static async Task<Node?> FindChildAsync(MatDriveDb db, long driveId, long? parentId, string segment, CancellationToken ct)
     {
         var nfc = DavPath.Nfc(segment);
         var node = await NodeService.FindByNameAsync(db, driveId, parentId, nfc, ct: ct);
@@ -304,7 +304,7 @@ public static class DavStore
         public DavItem ToItem(string name, bool readOnly) => new(name, Kind == NodeKind.Folder, Size, MimeType, Sha256, Created, Modified, Id, Path, readOnly);
     }
 
-    private static IQueryable<Row> Rows(AppDbContext db, IQueryable<Node> nodes)
+    private static IQueryable<Row> Rows(MatDriveDb db, IQueryable<Node> nodes)
         => nodes.OrderBy(n => n.Kind).ThenBy(n => n.Name)
             .Select(n => new Row(n.Id, n.DriveId, n.Kind, n.Name, n.Size, n.MimeType, n.CreateDate, n.ModifiedDate, n.Path,
                 db.NodeVersions.Where(v => v.Id == n.CurrentVersionId).Select(v => v.Sha256).FirstOrDefault()));
@@ -313,7 +313,7 @@ public static class DavStore
     /// The children of a folder (or the top of a drive) in one query, with the hash of their current version. Below a role under Editor, a child is still
     /// writable when it was shared with the person as an editor (one more query).
     /// </summary>
-    private static async Task<IReadOnlyList<DavItem>> FolderChildrenAsync(AppDbContext db, long userId, long driveId, long? folderId, AccessRole role, CancellationToken ct)
+    private static async Task<IReadOnlyList<DavItem>> FolderChildrenAsync(MatDriveDb db, long userId, long driveId, long? folderId, AccessRole role, CancellationToken ct)
     {
         var nodes = db.Nodes.AsNoTracking().Where(n => n.DriveId == driveId && !n.InTrash);
         nodes = folderId is { } parent ? nodes.Where(n => n.ParentId == parent) : nodes.Where(n => n.ParentId == null);
@@ -331,19 +331,19 @@ public static class DavStore
     }
 
     /// <summary>The items other people shared with the person (the top items, like the list "Shared with me" of the explorer).</summary>
-    private static IQueryable<Node> SharedTops(AppDbContext db, long userId)
+    private static IQueryable<Node> SharedTops(MatDriveDb db, long userId)
     {
         var shared = db.NodeShares.Where(s => s.UserId == userId).Select(s => s.NodeId);
         return db.Nodes.AsNoTracking().Where(n => shared.Contains(n.Id) && !n.InTrash && n.OwnerId != userId);
     }
 
-    private static async Task<Dictionary<long, string>> SharedTopNamesAsync(AppDbContext db, long userId, CancellationToken ct)
+    private static async Task<Dictionary<long, string>> SharedTopNamesAsync(MatDriveDb db, long userId, CancellationToken ct)
     {
         var tops = await SharedTops(db, userId).Select(n => new { n.Id, n.Name, n.Kind }).ToListAsync(ct);
         return DavNames.Unique(tops.Select(t => (t.Id, DavPath.Nfc(t.Name), t.Kind == NodeKind.Folder)));
     }
 
-    private static async Task<IReadOnlyList<DavItem>> SharedTopsAsync(AppDbContext db, long userId, CancellationToken ct)
+    private static async Task<IReadOnlyList<DavItem>> SharedTopsAsync(MatDriveDb db, long userId, CancellationToken ct)
     {
         var rows = await Rows(db, SharedTops(db, userId)).ToListAsync(ct);
         if (rows.Count == 0)
@@ -365,7 +365,7 @@ public static class DavStore
     private sealed record SharedDrive(long Id, string Name, DateTime Created, AccessRole Role);
 
     /// <summary>The shared drives of the person with names that work as folders (unique, without the characters no file system takes).</summary>
-    private static async Task<IReadOnlyList<SharedDrive>> SharedDrivesOfAsync(AppDbContext db, long userId, CancellationToken ct)
+    private static async Task<IReadOnlyList<SharedDrive>> SharedDrivesOfAsync(MatDriveDb db, long userId, CancellationToken ct)
     {
         var rows = await DriveService.SharedDrivesAsync(db, userId, ct);
         var names = DavNames.Unique(rows.Select(r => (r.Id, DavNames.Clean(r.Name, "Drive " + r.Id), true)));
@@ -373,7 +373,7 @@ public static class DavStore
     }
 
     /// <summary>When something at the top of each drive changed last (the date of the folder of a drive).</summary>
-    private static async Task<Dictionary<long, DateTime>> DrivesModifiedAsync(AppDbContext db, IReadOnlyCollection<long> driveIds, CancellationToken ct)
+    private static async Task<Dictionary<long, DateTime>> DrivesModifiedAsync(MatDriveDb db, IReadOnlyCollection<long> driveIds, CancellationToken ct)
     {
         if (driveIds.Count == 0)
         {

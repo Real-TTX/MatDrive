@@ -1,6 +1,6 @@
 namespace MatDrive.Data;
 
-/// <summary>What every record has: an Id (BIGINT) and who created and changed it, and when (the columns are filled by <see cref="AppDbContext"/>).</summary>
+/// <summary>What every record has: an Id (BIGINT) and who created and changed it, and when (the columns are filled by <see cref="MatDriveDb"/>).</summary>
 public abstract class Entity
 {
     public long Id { get; set; }
@@ -22,12 +22,6 @@ public abstract class SoftEntity : Entity
     public const short Updated = 2;
 
     public short UpdateState { get; set; } = Created;
-}
-
-public enum UserRole
-{
-    Admin = 1,
-    User = 2,
 }
 
 public enum DriveKind
@@ -63,106 +57,6 @@ public enum NodeKind
     File = 2,
 }
 
-public sealed class User : SoftEntity
-{
-    /// <summary>The address to sign in with; unique, stored in lower case.</summary>
-    public string Email { get; set; } = string.Empty;
-
-    public string DisplayName { get; set; } = string.Empty;
-
-    public string PasswordHash { get; set; } = string.Empty;
-
-    public UserRole Role { get; set; } = UserRole.User;
-
-    public bool IsActive { get; set; } = true;
-
-    /// <summary>The IANA time zone dates are shown in.</summary>
-    public string TimeZone { get; set; } = "Europe/Berlin";
-
-    /// <summary>The language of the interface: en or de; empty = the language of the browser.</summary>
-    public string Language { get; set; } = string.Empty;
-
-    public int FailedLogins { get; set; }
-
-    public DateTime? LockoutUntil { get; set; }
-
-    public DateTime? LastLoginDate { get; set; }
-
-    /// <summary>system, light or dark.</summary>
-    public string Theme { get; set; } = "system";
-
-    /// <summary>standard, paper, contrast or oled.</summary>
-    public string Scheme { get; set; } = "standard";
-
-    /// <summary>list or grid: how folders are shown.</summary>
-    public string View { get; set; } = "list";
-
-    /// <summary>The space of "My Drive" in bytes; null = the default of the installation.</summary>
-    public long? QuotaBytes { get; set; }
-
-    /// <summary>
-    /// MatIdentity set the space of "My Drive" (the quota <c>storage</c> of the claim <c>mat_quotas</c>, at the last sign-in): <see cref="IdentityQuotaBytes"/> counts instead of
-    /// <see cref="QuotaBytes"/> and the default, and the page of the person shows it as fixed. False: MatDrive's own setting.
-    /// </summary>
-    public bool IdentityQuotaSet { get; set; }
-
-    /// <summary>The space MatIdentity set, in bytes; null = no limit (only while <see cref="IdentityQuotaSet"/>).</summary>
-    public long? IdentityQuotaBytes { get; set; }
-
-    /// <summary>Mail about files and folders that are shared with the person (only when the installation can send mail).</summary>
-    public bool MailOnShare { get; set; } = true;
-
-    /// <summary>The person of MatIdentity (the claim <c>sub</c>) this account is linked with; null = a local account only.</summary>
-    public string? ExternalSubject { get; set; }
-}
-
-/// <summary>A signed-in browser. The cookie carries the <see cref="Token"/>; the session lives in the database.</summary>
-public sealed class UserSession : Entity
-{
-    public Guid Token { get; set; } = Guid.NewGuid();
-
-    public long UserId { get; set; }
-
-    public User? User { get; set; }
-
-    public DateTime LastSeenDate { get; set; }
-
-    public DateTime ExpiresDate { get; set; }
-
-    public bool IsRevoked { get; set; }
-
-    public string? UserAgent { get; set; }
-
-    public string? IpAddress { get; set; }
-
-    /// <summary>The ID token of a sign-in through MatIdentity (for the sign-out there); null for a local sign-in. A secret: never exported.</summary>
-    public string? IdentityToken { get; set; }
-
-    /// <summary>The session of MatIdentity (the claim <c>sid</c>) this session started with: the back-channel logout ends it by this.</summary>
-    public string? IdentitySessionId { get; set; }
-}
-
-/// <summary>
-/// A password for one device or program (WebDAV in the Explorer, Finder, a sync tool): it signs in only to WebDAV, never to the pages. Only a hash is kept; a person
-/// who signs in through MatIdentity has no password of their own, so this is their way to WebDAV.
-/// </summary>
-public sealed class AppPassword : Entity
-{
-    public long UserId { get; set; }
-
-    public User? User { get; set; }
-
-    public string Name { get; set; } = string.Empty;
-
-    /// <summary>SHA-256 of the password (hex).</summary>
-    public string Hash { get; set; } = string.Empty;
-
-    /// <summary>The first characters, to recognise it in the list.</summary>
-    public string Prefix { get; set; } = string.Empty;
-
-    public DateTime? LastUsedDate { get; set; }
-}
-
 /// <summary>A drive: the "My Drive" of a person, or a shared drive of a team. Files and folders belong to exactly one drive.</summary>
 public sealed class Drive : SoftEntity
 {
@@ -173,7 +67,7 @@ public sealed class Drive : SoftEntity
     /// <summary>The person of a personal drive; null for a shared drive.</summary>
     public long? OwnerId { get; set; }
 
-    public User? Owner { get; set; }
+    public Person? Owner { get; set; }
 
     /// <summary>The space of a shared drive in bytes (null = no limit); a personal drive takes the quota of its person.</summary>
     public long? QuotaBytes { get; set; }
@@ -198,7 +92,7 @@ public sealed class DriveMember : Entity
 
     public long UserId { get; set; }
 
-    public User? User { get; set; }
+    public Person? Person { get; set; }
 
     public AccessRole Role { get; set; } = AccessRole.Editor;
 }
@@ -298,7 +192,7 @@ public sealed class NodeShare : Entity
 
     public long UserId { get; set; }
 
-    public User? User { get; set; }
+    public Person? Person { get; set; }
 
     public AccessRole Role { get; set; } = AccessRole.Viewer;
 }
@@ -445,7 +339,7 @@ public sealed class StorageLocationAccess : Entity
 
     public long UserId { get; set; }
 
-    public User? User { get; set; }
+    public Person? Person { get; set; }
 
     public AccessRole Role { get; set; } = AccessRole.Viewer;
 }
@@ -471,15 +365,50 @@ public sealed class UploadSession : Entity
     public DateTime ExpiresDate { get; set; }
 }
 
-/// <summary>The few settings of the whole installation (one row, Id 1).</summary>
-public sealed class SystemSetting : Entity
+
+/// <summary>
+/// A person as MatDrive keeps them beside the host's account: the id IS the host's account id (not generated), the name and the address are copied from the host
+/// (<c>PeopleService.EnsureAsync</c>), the rest is MatDrive's own (the space of My Drive, the view, the mail about shares). The standalone MatDrive keeps the sign-in
+/// in its table <c>User</c>, MatCloud in its accounts; neither is known here (MatDesign docs/PRODUCT-MODULES.md section 2).
+/// </summary>
+public sealed class Person : Entity
 {
-    /// <summary>Whether anyone may create an account (the first account of an installation can always sign up and becomes the administrator).</summary>
-    public bool RegistrationOpen { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
 
-    /// <summary>The address the app is reached at from outside (links in mails and of shared links); empty = the address of the request.</summary>
-    public string? PublicUrl { get; set; }
+    /// <summary>The address of the account, lower case (empty when the host keeps none): a share or a shared drive finds a person by it.</summary>
+    public string Email { get; set; } = string.Empty;
 
+    /// <summary>Whether the account still signs in (a share never adds an inactive one).</summary>
+    public bool IsActive { get; set; } = true;
+
+    /// <summary>An administrator of the host: manages storage locations and sees the activity (never the files of others).</summary>
+    public bool IsAdmin { get; set; }
+
+    /// <summary>The language of the interface (en, de; empty = the browser's): a mail about a share is written in it.</summary>
+    public string Language { get; set; } = string.Empty;
+
+    /// <summary>list or grid: how folders are shown.</summary>
+    public string View { get; set; } = "list";
+
+    /// <summary>The space of "My Drive" in bytes; null = the default of the installation.</summary>
+    public long? QuotaBytes { get; set; }
+
+    /// <summary>
+    /// The host fixed the space of "My Drive" (in the standalone MatDrive: the quota <c>storage</c> of MatIdentity's claim <c>mat_quotas</c> at the last sign-in):
+    /// <see cref="FixedQuotaBytes"/> counts instead of <see cref="QuotaBytes"/> and the default, and the person's page shows it as fixed.
+    /// </summary>
+    public bool FixedQuotaSet { get; set; }
+
+    /// <summary>The space the host fixed, in bytes; null = no limit (only while <see cref="FixedQuotaSet"/>).</summary>
+    public long? FixedQuotaBytes { get; set; }
+
+    /// <summary>Mail about files and folders that are shared with the person (only when the host can send mail).</summary>
+    public bool MailOnShare { get; set; } = true;
+}
+
+/// <summary>The settings of MatDrive in this host (one row, Id 1): the limits of the drives and what the office editor answered about its formats.</summary>
+public sealed class DriveSetting : Entity
+{
     /// <summary>The space of "My Drive" of a person that has no quota of their own (bytes; 0 = no limit).</summary>
     public long DefaultQuotaBytes { get; set; } = 10L * 1024 * 1024 * 1024;
 
@@ -491,27 +420,6 @@ public sealed class SystemSetting : Entity
 
     /// <summary>Older versions of a file (not marked "keep forever") are removed after these days; 0 = keep all.</summary>
     public int VersionDays { get; set; } = 90;
-
-    // The office editor before the bindings of MatPlatform 2.0 (the old page Integrations): on/off, its addresses and its key. Read once at the start and moved
-    // into the binding office.edit entered by hand (OfficeService.MoveOldSettingsAsync), then cleared; the columns go in a later release.
-
-    /// <summary>Old (before the bindings): the integration was switched on.</summary>
-    public bool OfficeEnabled { get; set; }
-
-    /// <summary>Old (before the bindings): the address of MatOffice for the browser.</summary>
-    public string? OfficeUrl { get; set; }
-
-    /// <summary>Old (before the bindings): where MatDrive reached MatOffice.</summary>
-    public string? OfficeInternalUrl { get; set; }
-
-    /// <summary>Old (before the bindings): the key MatOffice made for MatDrive, encrypted (DataProtection).</summary>
-    public string? OfficeKeyProtected { get; set; }
-
-    /// <summary>
-    /// The address under which other apps (the office editor) reach this MatDrive to read and write files, e.g. inside Docker; empty = the public address.
-    /// <c>MAT_INTERNAL_URL</c> wins over it.
-    /// </summary>
-    public string? DriveUrlForOffice { get; set; }
 
     /// <summary>What the office editor answered on the last fetch of its formats (JSON): which files it opens and writes.</summary>
     public string? OfficeFormats { get; set; }

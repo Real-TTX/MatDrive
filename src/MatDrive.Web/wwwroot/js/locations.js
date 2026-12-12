@@ -4,7 +4,7 @@
    previous and next file), moving and copying inside the location and to another one, copying to My Drive or a shared drive and from the drives into the
    folder, unzip, the properties with the rwx permissions, and the search below the folder (sent by the server as it is found, with a button to stop).
    Every change goes to /live/locations (business layer); the list is drawn by the server and loaded again after a change. */
-import { t, el, icon, request, toast, dialog, token, stamp, lang, uid, busy } from './util.js';
+import { t, el, icon, request, toast, dialog, token, stamp, lang, uid, busy, addr } from './util.js';
 
 const root = document.getElementById('md-loc-explorer');
 const editor = document.getElementById('md-loc-editor');
@@ -34,7 +34,7 @@ if (editor) {
 // ---- addresses and paths --------------------------------------------------------------------------------------------------------
 
 const q = encodeURIComponent;
-const live = suffix => `/live/locations/${ctx.id}/${suffix}`;
+const live = suffix => addr(`/live/locations/${ctx.id}/${suffix}`);
 
 /** "/a" + "b" = "/a/b"; the top is "/". */
 function join(folder, name) { return (folder === '/' ? '' : folder.replace(/\/+$/, '')) + '/' + name; }
@@ -44,12 +44,12 @@ function parentOf(path) { const i = path.lastIndexOf('/'); return i <= 0 ? '/' :
 /** The page of a folder: every segment encoded (/locations/3/My%20photos/2026). */
 function browseUrl(id, path) {
   const segments = (path || '').split('/').filter(Boolean).map(q);
-  return segments.length ? `/locations/${id}/${segments.join('/')}` : `/locations/${id}`;
+  return segments.length ? addr(`/locations/${id}/${segments.join('/')}`) : addr(`/locations/${id}`);
 }
 
-function contentUrl(path, download) { return `/location-files/${ctx.id}/content?path=${q(path)}${download ? '&download=true' : ''}`; }
+function contentUrl(path, download) { return addr(`/location-files/${ctx.id}/content?path=${q(path)}${download ? '&download=true' : ''}`); }
 
-function editUrl(path) { return `/locations/edit/${ctx.id}?path=${q(path)}`; }
+function editUrl(path) { return addr(`/locations/edit/${ctx.id}?path=${q(path)}`); }
 
 /** 1.5 MB, like the server writes it (Ui.Bytes). */
 function bytes(n) {
@@ -125,7 +125,7 @@ function itemByPath(path) {
 
 async function create(what) {
   if (!ctx.canEdit || !['folder', 'files', 'dir'].includes(what)) {
-    location.assign('/drive?new=' + q(what));
+    location.assign(addr('/drive?new=') + q(what));
     return;
   }
 
@@ -484,7 +484,7 @@ function download(paths) {
   // everything of the folder: the folder itself as one zip
   const all = items();
   const list = all.length > 1 && paths.length === all.length ? [ctx.path] : paths;
-  const url = `/location-files/${ctx.id}/zip?` + list.map(p => 'path=' + q(p)).join('&');
+  const url = addr(`/location-files/${ctx.id}/zip?`) + list.map(p => 'path=' + q(p)).join('&');
   if (url.length > 7000) { toast(t('Locations.ZipTooMany'), 'danger'); return; }
   location.assign(url);
 }
@@ -545,13 +545,13 @@ function folderRow(entry, open) {
 /** Move or copy entries into a folder of this or another location the person may change. */
 async function pick(action, paths) {
   let targets;
-  try { targets = (await request('GET', '/live/locations/targets')).filter(l => l.canEdit); } catch (e) { toast(problem(e), 'danger'); return; }
+  try { targets = (await request('GET', addr('/live/locations/targets'))).filter(l => l.canEdit); } catch (e) { toast(problem(e), 'danger'); return; }
   if (!targets.length) { toast(t('Locations.Picker.NoTargets'), 'danger'); return; }
   const here = targets.find(l => l.id === ctx.id);
   const start = here ? ctx.path.split('/').filter(Boolean).reduce((acc, name) => [...acc, { name, path: join(acc.length ? acc[acc.length - 1].path : '/', name) }], []) : [];
   const { state, body } = picker({
     places: targets, placeLabel: t('Locations.Picker.Location'), current: here || targets[0], start, rootIcon: 'server',
-    load: s => request('GET', `/live/locations/${s.place.id}/folders?path=${q(s.path.length ? s.path[s.path.length - 1].path : '/')}`),
+    load: s => request('GET', addr(`/live/locations/${s.place.id}/folders?path=${q(s.path.length ? s.path[s.path.length - 1].path : '/')}`)),
     // a folder that is moved or copied is not a place to put it
     row: (f, open, s) => (s.place.id === ctx.id && paths.includes(f.path) ? null : folderRow(f, open)),
   });
@@ -568,11 +568,11 @@ async function pick(action, paths) {
 /** Copy entries into My Drive or a shared drive (a folder of it); the quota of the drive counts. */
 async function toDrive(paths) {
   let drives;
-  try { drives = (await request('GET', '/live/drive/drives')).filter(d => d.canEdit); } catch (e) { toast(problem(e), 'danger'); return; }
+  try { drives = (await request('GET', addr('/live/drive/drives'))).filter(d => d.canEdit); } catch (e) { toast(problem(e), 'danger'); return; }
   if (!drives.length) { toast(t('Locations.NotAllowed'), 'danger'); return; }
   const { state, body } = picker({
     places: drives, placeLabel: t('Locations.Picker.Drive'), current: drives[0], start: [], rootIcon: 'hard-drive',
-    load: s => request('GET', `/live/drive/tree?driveId=${s.place.id}${s.path.length ? '&parentId=' + s.path[s.path.length - 1].id : ''}`),
+    load: s => request('GET', addr(`/live/drive/tree?driveId=${s.place.id}${s.path.length ? '&parentId=' + s.path[s.path.length - 1].id : ''}`)),
     row: (f, open) => folderRow(f, open),
   });
   const choice = await dialog({
@@ -595,14 +595,14 @@ async function toDrive(paths) {
 /** Copy files and folders of the drives into this folder: chosen one level at a time (the choice stays while browsing). */
 async function fromDrive() {
   let drives;
-  try { drives = await request('GET', '/live/drive/drives'); } catch (e) { toast(problem(e), 'danger'); return; }
+  try { drives = await request('GET', addr('/live/drive/drives')); } catch (e) { toast(problem(e), 'danger'); return; }
   const chosen = new Map();
   const count = el('p', { class: 'md-loc-chosen', role: 'status', 'aria-live': 'polite' });
   const paint = () => { count.textContent = t('Locations.FromDrive.Chosen', chosen.size); };
   paint();
   const { body } = picker({
     places: drives, placeLabel: t('Locations.Picker.Drive'), current: drives[0], start: [], rootIcon: 'hard-drive',
-    load: s => request('GET', `/live/locations/drive-items?driveId=${s.place.id}${s.path.length ? '&parentId=' + s.path[s.path.length - 1].id : ''}`),
+    load: s => request('GET', addr(`/live/locations/drive-items?driveId=${s.place.id}${s.path.length ? '&parentId=' + s.path[s.path.length - 1].id : ''}`)),
     row: (item, open) => {
       const box = el('input', { type: 'checkbox', class: 'mat-check__input', checked: chosen.has(item.id), 'aria-label': t('Locations.SelectNamed', item.name) });
       box.addEventListener('change', () => { if (box.checked) chosen.set(item.id, item.name); else chosen.delete(item.id); paint(); });
@@ -902,7 +902,7 @@ function wireEditor() {
     const text = area.value;
     state.textContent = t('Locations.Editor.Saving');
     try {
-      const r = await request('PUT', `/live/locations/${id}/text`, { path, text, etag });
+      const r = await request('PUT', addr(`/live/locations/${id}/text`), { path, text, etag });
       etag = r.etag;
       saved = text;
       paint();

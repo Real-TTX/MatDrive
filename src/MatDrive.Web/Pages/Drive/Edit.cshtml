@@ -20,10 +20,10 @@
 
 <div class="mat-btn-row">
     <a class="mat-btn mat-btn--secondary" href="@Model.FolderUrl">@Ui.Icon("back")<span>@L["Common.Back"]</span></a>
-    <a class="mat-btn mat-btn--secondary" href="/files/@Model.Id/content?download=true">@Ui.Icon("download")<span>@L["Drive.Download"]</span></a>
-    <a class="mat-btn mat-btn--secondary" href="/drive/item/@Model.Id/versions">@Ui.Icon("history")<span>@L["Item.Tab.Versions"]</span></a>
+    <a class="mat-btn mat-btn--secondary" href="@Where.Prefix/files/@Model.Id/content?download=true">@Ui.Icon("download")<span>@L["Drive.Download"]</span></a>
+    <a class="mat-btn mat-btn--secondary" href="@Where.Prefix/drive/item/@Model.Id/versions">@Ui.Icon("history")<span>@L["Item.Tab.Versions"]</span></a>
 </div>
 
 @section Scripts {
-    <script type="module" src="~/js/edit.js" asp-append-version="true"></script>
+    <script type="module" src="~/_content/MatDrive.Web/js/edit.js" asp-append-version="true"></script>
 }

@@ -33,7 +33,7 @@ public sealed record ExternalSignInResult(User? User, long? LinkUserId, string? 
 /// account is made (with its inbox and keywords, no password). The claim <c>role</c> (<c>admin</c> or <c>user</c>) sets the role at every sign-in, except
 /// that the last active administrator is never demoted; without the claim MatDrive keeps its own roles (the first account of all is the administrator).
 /// </summary>
-public sealed class ExternalSignInService(AppDbContext db, AccountService accounts, ILogger<ExternalSignInService> logger)
+public sealed class ExternalSignInService(AppDbContext db, MatDriveDb drive, AccountService accounts, ILogger<ExternalSignInService> logger)
 {
     /// <summary>The domain of the address of an account whose person has no address MatDrive may use (none, or one another account has).</summary>
     public const string PlaceholderDomain = "matidentity.invalid";
@@ -56,9 +56,9 @@ public sealed class ExternalSignInService(AppDbContext db, AccountService accoun
             }
 
             await ApplyRoleAsync(user, identity.Role, created: false, ct);
-            ApplyQuota(user, identity);
             user.LastLoginDate = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
+            await ApplyQuotaAsync(user, identity, ct);
             return ExternalSignInResult.SignedIn(user);
         }
 
@@ -127,8 +127,8 @@ public sealed class ExternalSignInService(AppDbContext db, AccountService accoun
 
         user.ExternalSubject = subject;
         await ApplyRoleAsync(user, identity.Role, created: false, ct);
-        ApplyQuota(user, identity);
         await db.SaveChangesAsync(ct);
+        await ApplyQuotaAsync(user, identity, ct);
         SessionService.Invalidate();
         logger.LogInformation("User {UserId} linked with MatIdentity subject {Subject} after its password", user.Id, subject);
         return ExternalSignInResult.SignedIn(user);
@@ -155,9 +155,9 @@ public sealed class ExternalSignInService(AppDbContext db, AccountService accoun
             LastLoginDate = DateTime.UtcNow,
         };
         await ApplyRoleAsync(user, identity.Role, created: true, ct);
-        ApplyQuota(user, identity);
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
+        await ApplyQuotaAsync(user, identity, ct);
         await accounts.ProvisionAsync(user);
         logger.LogInformation("User {UserId} created at the first sign-in through MatIdentity (subject {Subject})", user.Id, subject);
         return user;
@@ -192,23 +192,21 @@ public sealed class ExternalSignInService(AppDbContext db, AccountService accoun
     /// The quota <c>storage</c> of MatIdentity: with a role (MatIdentity decides here) the value it sent counts (null = no limit) or, when it sent none, MatDrive's own
     /// setting; without a role MatDrive's own setting. Unknown quotas (a link after the password) leave the account as it is.
     /// </summary>
-    private static void ApplyQuota(User user, ExternalIdentity identity)
+    private async Task ApplyQuotaAsync(User user, ExternalIdentity identity, CancellationToken ct)
     {
         if (identity.Quotas is null)
         {
             return;
         }
 
-        if (identity.Role is not null && identity.Quotas.TryGetValue(ExternalIdentity.StorageQuota, out var bytes))
+        // the space of My Drive is what MatDrive (the product) keeps of the person: MatIdentity fixes it there
+        long? quota = null;
+        var set = identity.Role is not null && identity.Quotas.TryGetValue(ExternalIdentity.StorageQuota, out quota);
+        await PeopleService.ChangeAsync(drive, Accounts.UserAdmin.PersonOf(user), p =>
         {
-            user.IdentityQuotaSet = true;
-            user.IdentityQuotaBytes = bytes;
-        }
-        else
-        {
-            user.IdentityQuotaSet = false;
-            user.IdentityQuotaBytes = null;
-        }
+            p.FixedQuotaSet = set;
+            p.FixedQuotaBytes = quota;
+        }, ct);
     }
 
     private static string? FirstNonEmpty(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();

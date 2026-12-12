@@ -8,7 +8,7 @@
     ViewData["PageSub"] = Model.Error is not null ? null : L[Model.CanEdit ? "Locations.Editor.Sub" : "Locations.Editor.ReadOnly"].Value;
 }
 @section Head {
-    <link rel="stylesheet" href="~/css/locations.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/_content/MatDrive.Web/css/locations.css" asp-append-version="true" />
 }
 
 @if (Model.Error is { } error)
@@ -38,10 +38,10 @@ else
 
     <div class="mat-btn-row">
         <a class="mat-btn mat-btn--secondary" href="@Model.FolderUrl">@Ui.Icon("back")<span>@L["Common.Back"]</span></a>
-        <a class="mat-btn mat-btn--secondary" href="@IndexModel.ContentUrl(Model.Id, Model.Display, download: true)">@Ui.Icon("download")<span>@L["Locations.Download"]</span></a>
+        <a class="mat-btn mat-btn--secondary" href="@IndexModel.ContentUrl(Where, Model.Id, Model.Display, download: true)">@Ui.Icon("download")<span>@L["Locations.Download"]</span></a>
     </div>
 }
 
 @section Scripts {
-    <script type="module" src="~/js/locations.js" asp-append-version="true"></script>
+    <script type="module" src="~/_content/MatDrive.Web/js/locations.js" asp-append-version="true"></script>
 }

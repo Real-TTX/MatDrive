@@ -6,7 +6,7 @@ using MatDrive.Services.Files;
 namespace MatDrive.Pages.Drives;
 
 /// <summary>The shared drives of the person: the drives of teams, with their members and the space they use.</summary>
-public sealed class IndexModel(AppDbContext db) : AppPageModel
+public sealed class IndexModel(MatDriveDb db) : AppPageModel
 {
     public IReadOnlyList<DriveRow> Items { get; private set; } = [];
 
@@ -36,7 +36,7 @@ public sealed class IndexModel(AppDbContext db) : AppPageModel
         Toolbar = new ToolbarModel
         {
             Id = "drives",
-            Action = "/drives",
+            Action = Where.At("/drives"),
             Label = Text.T("Drive.SharedDrives"),
             Search = search,
             SearchField = true,

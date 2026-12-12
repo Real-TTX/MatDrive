@@ -3,13 +3,13 @@ using MatDrive.Data;
 using MatDrive.Localization;
 using MatDrive.Services;
 using MatDrive.Services.Files;
-using MatDrive.Services.Mail;
+using MatDrive.Hosting;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MatDrive.Pages.Drive.Item;
 
 /// <summary>The tab "Sharing": the people the item is shared with (add by address, role, remove) and its links (list; a link is edited on a page of its own). Managers only.</summary>
-public sealed class SharingModel(AppDbContext db, MailService mail, InstanceService instance) : ItemPageModel(db)
+public sealed class SharingModel(MatDriveDb db, IDriveMail mail) : ItemPageModel(db)
 {
     [BindProperty] public string Email { get; set; } = string.Empty;
 
@@ -34,6 +34,7 @@ public sealed class SharingModel(AppDbContext db, MailService mail, InstanceServ
             return NotFound();
         }
 
+        await PeopleService.FindAsync(Db, DriveHost, Email, HttpContext.RequestAborted);
         var added = await ShareService.AddAsync(Db, Actor.Of(UserId), id, Email, NewRole);
         if (!added.Ok)
         {
@@ -44,7 +45,7 @@ public sealed class SharingModel(AppDbContext db, MailService mail, InstanceServ
 
         await TellAsync(added.Value!);
         Flash(Text.T("Item.SharedWith", added.Value!.Name));
-        return LocalRedirect($"/drive/item/{id}/sharing");
+        return LocalRedirect(Where.At($"/drive/item/{id}/sharing"));
     }
 
     public async Task<IActionResult> OnPostRoleAsync(long id, long userId, AccessRole role)
@@ -55,7 +56,7 @@ public sealed class SharingModel(AppDbContext db, MailService mail, InstanceServ
         }
 
         Flash(Text.T("Common.Saved"));
-        return LocalRedirect($"/drive/item/{id}/sharing");
+        return LocalRedirect(Where.At($"/drive/item/{id}/sharing"));
     }
 
     public async Task<IActionResult> OnPostRemoveAsync(long id, long userId)
@@ -66,7 +67,7 @@ public sealed class SharingModel(AppDbContext db, MailService mail, InstanceServ
         }
 
         Flash(Text.T("Item.Unshared"));
-        return LocalRedirect($"/drive/item/{id}/sharing");
+        return LocalRedirect(Where.At($"/drive/item/{id}/sharing"));
     }
 
     private async Task<bool> ReadyAsync(long id)
@@ -84,15 +85,14 @@ public sealed class SharingModel(AppDbContext db, MailService mail, InstanceServ
             DriveMembers = await DriveService.MembersAsync(Db, UserId, Access.Drive.Id) ?? [];
         }
 
-        var (_, publicUrl) = await instance.SettingsAsync();
-        Origin = publicUrl ?? $"{Request.Scheme}://{Request.Host}";
+        Origin = await OriginAsync();
         return true;
     }
 
     /// <summary>A mail to the person, when the installation can send mail and the person wants it (in their language).</summary>
     private async Task TellAsync(ShareRow person)
     {
-        if (!mail.IsConfigured)
+        if (!mail.CanSend)
         {
             return;
         }
@@ -103,12 +103,11 @@ public sealed class SharingModel(AppDbContext db, MailService mail, InstanceServ
             return;
         }
 
-        var (_, publicUrl) = await instance.SettingsAsync();
-        var url = (publicUrl ?? $"{Request.Scheme}://{Request.Host}") + (IsFolder ? $"/drive/folder/{Id}" : $"/drive/item/{Id}");
+        var url = await OriginAsync() + At(IsFolder ? Where.At($"/drive/folder/{Id}") : Where.At($"/drive/item/{Id}"));
         var sender = Me.DisplayName;
         var name = Node.Name;
         var subject = Languages.In(language, () => Text.T("Mail.Share.Subject", sender, name));
         var text = Languages.In(language, () => Text.T(person.Role == AccessRole.Editor ? "Mail.Share.Editor" : "Mail.Share.Viewer", sender, name, url));
-        mail.Enqueue(new OutgoingMail(person.Email, person.Name, subject, text));
+        mail.Send(person.Email, person.Name, subject, text);
     }
 }

@@ -9,8 +9,10 @@ using MatDrive.Services;
 using MatDrive.Services.Files;
 using MatDrive.Services.Locations;
 using MatDrive.Services.Office;
+using MatDrive.Hosting;
 using MatDrive.Services.Mail;
 using MatDrive.Services.WebDav;
+using MatDrive.Shell;
 using MatPlatform;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -27,8 +29,8 @@ if (args.Contains("--healthcheck"))
 var builder = WebApplication.CreateBuilder(args);
 
 // ---- the database (PostgreSQL): the connection string of appsettings.json fits the compose files, no variable is needed ----
-var connection = builder.Configuration.GetConnectionString("Default") ?? "Host=db;Port=5432;Database=matdrive;Username=matdrive;Password=matdrive";
-builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connection));
+var connection = StandaloneDriveHost.ConnectionOf(builder.Configuration);
+builder.Services.AddDbContext<AppDbContext>(o => AppDbContext.Use(o, connection));
 
 // The keys that protect the cookie are in the volume: a session survives a restart of the container.
 var dataDir = builder.Configuration["DataDirectory"] ?? "/data";
@@ -41,31 +43,35 @@ builder.Services.AddAntiforgery(o => o.HeaderName = "RequestVerificationToken");
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<Assets>();
 builder.Services.AddSingleton<PasswordService>();
+TextCatalog.AddAssembly(typeof(Program).Assembly);
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<ExternalSignInService>();
 builder.Services.AddScoped<MatDrive.Services.Auth.AccountDataService>();
-builder.Services.AddScoped<MenuService>();
 builder.Services.AddScoped<InstanceService>();
 builder.Services.AddHostedService<MaintenanceService>();
 
-// The mail through MatSMTP (only when the environment names it).
+// The mail through MatSMTP (only when the environment names it); the product sends its mail through it.
 builder.Services.AddSingleton<MailService>();
-
-// The bytes of the files (the data volume) and the calls to the office editor (the capability office.edit): no redirects, so a sign-in page of a provider
-// that lacks an endpoint is an answer, not a document; the formats of the editor are kept fresh in the background.
-builder.Services.AddSingleton<BlobStore>();
-builder.Services.AddHttpClient("office", c => c.Timeout = TimeSpan.FromSeconds(60))
-    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
-builder.Services.AddHostedService<OfficeMonitor>();
+builder.Services.AddSingleton<IDriveMail>(sp => sp.GetRequiredService<MailService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MailService>());
 
-// The storage locations (local folders, SMB, SFTP, FTP, WebDAV): providers, pools of connections, the check of their reachability.
-builder.Services.AddLocations();
+// The product (MatDrive.Web, MatDesign docs/PRODUCT-MODULES.md): drives, files, versions, shares, links, storage locations, WebDAV, the office; this shell is its host
+// (IDriveHost: the person of the cookie or of an app password, the layout, the database, the addresses), at the root, with every part of it. The bytes of the files
+// lie in the data volume (/data/files), the storage locations below StorageRoot (/storage).
+builder.Services.AddMatDriveWeb(o =>
+{
+    o.FilesDirectory = dataDir;
+    o.DataDirectory = dataDir;
+    o.StorageRoot = builder.Configuration["StorageRoot"] is { Length: > 0 } root ? root : "/storage";
+});
+builder.Services.AddScoped<IDriveHost, StandaloneDriveHost>();
+builder.Services.AddScoped<IOfficeBindings, ShellOfficeBindings>();
 
-// WebDAV at /dav/ (Basic sign-in with an app password, locks in memory).
-builder.Services.AddWebDav();
+// WebDAV at /dav/: the sign-in with HTTP Basic (an app password, or the password of a local account), remembered for two minutes.
+builder.Services.AddSingleton<DavAuthenticator>();
+builder.Services.AddScoped<IDavSignIn, StandaloneDavSignIn>();
 
 // The Mat platform contract (MatDesign docs/PLATFORM.md, contract 2): /api, /api/health, /api/state, /api/configure, /api/actions with MAT_API_KEY or a token of
 // MatIdentity, the bindings of what MatDrive consumes (office.edit: MAT_OFFICE_EDIT_*, else entered by hand in Administration → Connections, kept in
@@ -168,6 +174,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 var app = builder.Build();
 
 await Database.MigrateWithRetryAsync(app);
+await app.Services.MigrateMatDriveAsync();
 await Database.SeedAdminAsync(app);
 await Database.MoveOldOfficeSettingsAsync(app);
 
@@ -226,10 +233,8 @@ app.MapGet("/health", async (AppDbContext db) => await db.Database.CanConnectAsy
 
 // The page Integrations became Connections (MatPlatform 2.2).
 app.MapGet("/Admin/Integrations", () => Results.LocalRedirect("/Admin/Connections", permanent: true)).AllowAnonymous();
-app.MapFileEndpoints();
-app.MapLinkEndpoints();
-app.MapLocationEndpoints();
-app.MapWebDav();
+app.MapMatDriveWeb();
+app.MapMatDriveWebDav();
 app.MapMatPlatform();
 app.MapRazorPages();
 

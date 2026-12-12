@@ -1,15 +1,14 @@
 @page "/drives/members"
 @model MatDrive.Pages.Drives.MembersModel
-@inject CurrentUser Me
 @{
     ViewData["Title"] = Model.DriveName;
     ViewData["PageSub"] = L["Drives.Members.Sub"].Value;
-    ViewData["Crumbs"] = new List<(string, string?)> { (L["Drive.SharedDrives"].Value, "/drives"), (Model.DriveName, $"/drive/shared-drive/{Model.Id}"), (L["Drives.Tab.Members"].Value, null) };
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Drive.SharedDrives"].Value, Where.At("/drives")), (Model.DriveName, Where.At($"/drive/shared-drive/{Model.Id}")), (L["Drives.Tab.Members"].Value, null) };
 }
 
 <md-tabs label="@L["Drives.One"]">
-    <md-tab href="/drives/edit?id=@Model.Id">@L["Drives.Tab.General"]</md-tab>
-    <md-tab href="/drives/members?id=@Model.Id" active="true">@L["Drives.Tab.Members"]</md-tab>
+    <md-tab href="@Where.Prefix/drives/edit?id=@Model.Id">@L["Drives.Tab.General"]</md-tab>
+    <md-tab href="@Where.Prefix/drives/members?id=@Model.Id" active="true">@L["Drives.Tab.Members"]</md-tab>
 </md-tabs>
 
 <div class="mat-list">
@@ -58,7 +57,7 @@
     @if (Model.CanManage)
     {
         <form class="mat-form md-mt" method="post" asp-page-handler="Add" asp-route-id="@Model.Id" novalidate>
-            <partial name="_FormSummary" model="ViewData.ModelState" />
+            <partial name="_DriveFormSummary" model="ViewData.ModelState" />
             <div class="mat-card">
                 <div class="mat-card__body mat-form">
                     <md-field name="Email" kind="email" label="@L["Drives.AddMember"]" value="@Model.Email" placeholder="name@example.com" autocomplete="off" required msg-required="@L["Account.Login.Email.Required"]" hint="@L["Item.ShareWith.Hint"]" />
@@ -67,16 +66,16 @@
             </div>
             <div class="mat-btn-row">
                 <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("plus")<span>@L["Drives.AddMember.Button"]</span></button>
-                <a class="mat-btn mat-btn--secondary" href="/drive/shared-drive/@Model.Id">@Ui.Icon("back")<span>@L["Common.Back"]</span></a>
+                <a class="mat-btn mat-btn--secondary" href="@Where.Prefix/drive/shared-drive/@Model.Id">@Ui.Icon("back")<span>@L["Common.Back"]</span></a>
             </div>
         </form>
     }
     else
     {
-        <div class="mat-actions"><a class="mat-btn mat-btn--secondary" href="/drive/shared-drive/@Model.Id">@Ui.Icon("back")<span>@L["Common.Back"]</span></a></div>
+        <div class="mat-actions"><a class="mat-btn mat-btn--secondary" href="@Where.Prefix/drive/shared-drive/@Model.Id">@Ui.Icon("back")<span>@L["Common.Back"]</span></a></div>
     }
 </div>
 
 @section Scripts {
-    <script src="~/js/autosubmit.js" asp-append-version="true"></script>
+    <script src="~/_content/MatDrive.Web/js/autosubmit.js" asp-append-version="true"></script>
 }

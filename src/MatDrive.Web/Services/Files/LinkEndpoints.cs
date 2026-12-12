@@ -42,7 +42,7 @@ public static class LinkGate
 
     public static void Open(HttpContext http, IDataProtectionProvider protection, ShareLink link)
         => http.Response.Cookies.Append(CookieName(link.Id), protection.CreateProtector(Purpose).Protect($"{link.Id}|{link.Token}|{Stamp(link)}"),
-            new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Lax, Secure = http.Request.IsHttps, Path = "/l/" + link.Token.ToString("N") });
+            new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Lax, Secure = http.Request.IsHttps, Path = http.Request.PathBase + http.RequestServices.GetRequiredService<DriveOptions>().At("/l/" + link.Token.ToString("N")) });
 }
 
 /// <summary>The files behind a shared link (<c>/l/{token}/…</c>): anonymous, the link is the right; only inside the item the link points to.</summary>
@@ -54,7 +54,7 @@ public static class LinkEndpoints
     {
         var group = app.MapGroup("/l/{token:guid}").AllowAnonymous();
 
-        group.MapGet("/files/{id:long}/content", async (Guid token, long id, bool? download, HttpContext http, AppDbContext db, BlobStore store, IDataProtectionProvider protection, CurrentUser me) =>
+        group.MapGet("/files/{id:long}/content", async (Guid token, long id, bool? download, HttpContext http, MatDriveDb db, BlobStore store, IDataProtectionProvider protection, CurrentPerson me) =>
         {
             var link = await ShareService.OpenLinkAsync(db, token, http.RequestAborted);
             if (link is null || !LinkGate.IsOpen(http, protection, link.Link) || (download == true && !link.Link.AllowDownload))
@@ -77,7 +77,7 @@ public static class LinkEndpoints
             return FileEndpoints.Serve(http, file, download == true);
         });
 
-        group.MapGet("/zip", async (Guid token, string ids, HttpContext http, AppDbContext db, BlobStore store, IDataProtectionProvider protection) =>
+        group.MapGet("/zip", async (Guid token, string ids, HttpContext http, MatDriveDb db, BlobStore store, IDataProtectionProvider protection) =>
         {
             var link = await ShareService.OpenLinkAsync(db, token, http.RequestAborted);
             if (link is null || !LinkGate.IsOpen(http, protection, link.Link) || !link.Link.AllowDownload)
@@ -97,7 +97,7 @@ public static class LinkEndpoints
         });
 
         // a folder link with the right to add: uploads into the folder (or a folder below it)
-        group.MapPost("/upload", async (Guid token, long? f, HttpContext http, AppDbContext db, BlobStore store, IDataProtectionProvider protection) =>
+        group.MapPost("/upload", async (Guid token, long? f, HttpContext http, MatDriveDb db, BlobStore store, IDataProtectionProvider protection) =>
         {
             var link = await ShareService.OpenLinkAsync(db, token, http.RequestAborted);
             if (link is null || !LinkGate.IsOpen(http, protection, link.Link) || link.Link.Role < AccessRole.Editor || link.Node.Kind != NodeKind.Folder)

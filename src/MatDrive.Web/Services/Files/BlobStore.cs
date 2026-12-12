@@ -95,6 +95,25 @@ public sealed class BlobStore
         return new StoredBlob(blob, size, hash);
     }
 
+    /// <summary>
+    /// Takes a file that lies elsewhere in the same volume into the store under a new id WITHOUT copying its bytes: a hard link (the move of another store's
+    /// files, docs/CLOUD-MODULE.md section 5). Deleting the version later removes only this link; the bytes stay as long as any other name points to them.
+    /// Where the file system cannot link (another volume, no hard links), the bytes are copied. Answers the new id and whether it was linked.
+    /// </summary>
+    public (Guid BlobId, bool Linked) Link(string source)
+    {
+        var blob = Guid.NewGuid();
+        var target = PathOf(blob);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        if (HardLinks.TryCreate(source, target))
+        {
+            return (blob, true);
+        }
+
+        File.Copy(source, target);
+        return (blob, false);
+    }
+
     /// <summary>A copy of a blob under a new id (copying a file copies its bytes, so deleting one never touches the other).</summary>
     public async Task<StoredBlob> CopyAsync(Guid blob, CancellationToken ct = default)
     {
@@ -162,4 +181,27 @@ public sealed class BlobStore
             // the housekeeping tries again
         }
     }
+}
+
+/// <summary>Hard links on Linux (libc <c>link</c>) and Windows (<c>CreateHardLinkW</c>): .NET has no call for them.</summary>
+internal static class HardLinks
+{
+    public static bool TryCreate(string existing, string link)
+    {
+        try
+        {
+            return OperatingSystem.IsWindows() ? CreateHardLink(link, existing, IntPtr.Zero) : LinkUnix(existing, link) == 0;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "link", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Ansi)]
+    private static extern int LinkUnix(string oldPath, string newPath);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool CreateHardLink(string fileName, string existingFileName, IntPtr securityAttributes);
 }

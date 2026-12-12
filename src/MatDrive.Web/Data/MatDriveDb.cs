@@ -52,6 +52,8 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
 
     public DbSet<UploadSession> UploadSessions => Set<UploadSession>();
 
+    public DbSet<DriveImport> Imports => Set<DriveImport>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.HasDefaultSchema(Schema);
@@ -196,6 +198,13 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
             e.HasIndex(x => new { x.LocationId, x.UserId }).IsUnique();
             e.HasOne(x => x.Location).WithMany(x => x.Access).HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Person).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<DriveImport>(e =>
+        {
+            e.ToTable("Import");
+            e.HasIndex(x => new { x.Source, x.PersonId }).IsUnique();
+            e.Property(x => x.Source).HasMaxLength(40);
         });
 
         b.Entity<UploadSession>(e =>

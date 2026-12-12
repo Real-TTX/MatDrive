@@ -126,7 +126,7 @@ public static class MatDriveWeb
     internal static async ValueTask<object?> EnsurePersonAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var services = context.HttpContext.RequestServices;
-        if (services.GetRequiredService<IDriveHost>().Actor is { } actor)
+        if (await services.GetRequiredService<IDriveHost>().ActorAsync(context.HttpContext.RequestAborted) is { } actor)
         {
             await PeopleService.EnsureAsync(services.GetRequiredService<MatDriveDb>(), actor, context.HttpContext.RequestAborted);
         }

@@ -84,8 +84,11 @@ links, activity, versions, editor and search on (they cost nothing); storage loc
 ## 5. Moving the data of today's MatCloud Drive
 
 At the first start of a MatCloud with the module (step 4 of PRODUCT-MODULES.md), once, per account, as MatDo's import (section 5 there). The product side is a
-service of `MatDrive.Web` that takes rows (it knows no table of MatCloud); the adapter reads MatCloud's tables and hands them over. **Not built yet** (it
-belongs to step 4, after the go); this is the plan.
+service of `MatDrive.Web` that takes rows (it knows no table of MatCloud); the adapter reads MatCloud's tables and hands them over. **Built** (MatDrive.Module 1.0.0):
+`Services/Import/DriveImportService` (product: `ReserveIdsAsync`, `ImportAsync`, the table `matdrive."Import"`), `DriveMove` + `DriveStart` (adapter: reads
+`public."DriveSpace"`, `"DriveNode"`, `"DriveNodeVersion"`, `"DriveStar"`, `"DriveVisit"` – qualified with `public`, see the search path below –, runs at the host's
+start after the migrations, before the first request). Tests: `MatDrive.CloudModule.Tests` (a fake host) and MatCloud's `DriveModuleTests` (an installation of
+before, the real host).
 
 - **Where the bytes go: nowhere.** MatCloud gives the module the folder `IModuleFiles.DirectoryOf("drive")` = `<data>/drive`, exactly where MatCloud's Drive
   keeps its bytes today (`<data>/drive/blobs/ab/cd/<sha256>`). `DriveOptions.FilesDirectory = <data>/drive`: MatDrive's versions lie in `<data>/drive/files/…`,
@@ -118,7 +121,7 @@ belongs to step 4, after the go); this is the plan.
 | --- | --- | --- |
 | Product | `src/MatDrive.Web` (Razor class library, namespaces `MatDrive.*`) | EF Core, ASP.NET Core, its seam; never MatCloud, never MatPlatform, never the shell (`MoveToMatdriveTests`) |
 | Shell | `src/MatDrive` (the deployable) | the product as a project: accounts, sessions, sign-in (+ MatIdentity), app passwords, administration of people and the system, MatPlatform, the layout, the PWA |
-| Adapter | `src/MatDrive.CloudModule` | after the owner's go: `DriveModule : ICloudModule` on `MatCloud.Modules` |
+| Adapter | `src/MatDrive.CloudModule` | `MatCloud.Modules` (1.2.0, PrivateAssets=all) and the product only: `DriveModule : ICloudModule`, `CloudDriveHost`, `DriveEdge` (404 while the app is off or for a device on the pages, the shell's language), `DriveMove`/`DriveStart`, `DriveRedirects` (the old addresses of `/Drive`), `_DriveCloudMenu` |
 
 - **The seam** (`Hosting/`): `IDriveHost` (scoped: `Actor` as `DriveActor` – person, name, address, administrator, channel browser/device/WebDAV, device name,
   app, language, zone –, `Layout`, `PlainLayout`, `ConnectionString`, `PublicUrlAsync`, `AppsUrlAsync`, `PeopleAsync(ids)`, `FindPersonAsync(text)`),
@@ -137,8 +140,12 @@ belongs to step 4, after the go); this is the plan.
 
 ## 7. Open, for the owner and for step 3/4
 
-- **Go for the adapter** `MatDrive.CloudModule` and the packages `MatDrive.Web` + `MatDrive.CloudModule` (one version, tag `MatDrive.Module/v<x>`), then MatCloud's
-  side (take the module, the import of section 5, redirects of `/Drive`, the module's menu).
+- **Done (12.12.2026):** the adapter `MatDrive.CloudModule`, the packages `MatDrive.Web` + `MatDrive.CloudModule` (one version `MatDriveModuleVersion`,
+  `.github/workflows/module.yml`, tag `MatDrive.Module/v<x>`), the import of section 5, the redirects of `/Drive`, the module's menu. MatCloud's side is a pull
+  request (`MatDriveModuleVersion`, `MatCloud.Apps.Drive` retired: its tables stay for the move, its pages and API are gone); merged only after the owner's review.
+- **The grants** stay as they are: `GuestApps` = write, calc, show, sync, pdf (`DriveContract.GuestApps`), `ReadingGuestApps` none. Storage locations and
+  WebDAV are off in MatCloud (`DriveOptions.Locations = false`, no `/dav`); the office editor follows when MatCloud offers `office.edit`.
+- **MatUi's Razor kit** (`<mat-field>`, `<mat-table>` …) replaces the product's own controls once it speaks English and German (MatDrive's UI is bilingual).
 - **Which parts of MatDrive MatCloud offers first** (section 3; recommended: all but storage locations, WebDAV and the office editor).
 - **Content-addressed bytes** (section 2): recommended not now.
 - **How a share finds a person in MatCloud**: by the exact sign-in name (as MatDo's teams) until MatCloud keeps an e-mail per account.

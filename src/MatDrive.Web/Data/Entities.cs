@@ -456,3 +456,27 @@ public sealed class DriveSetting : Entity
     /// <summary>Why the last fetch failed (a code, <c>OfficeService.ProblemText</c>); null after a fetch that worked.</summary>
     public string? OfficeProblem { get; set; }
 }
+
+/// <summary>A drive that moved into MatDrive from another store (MatCloud's old Drive: docs/CLOUD-MODULE.md section 5), once per source and person, with its counts.</summary>
+public sealed class DriveImport : Entity
+{
+    /// <summary>Where it came from (<c>matcloud-drive</c>).</summary>
+    public string Source { get; set; } = string.Empty;
+
+    public long PersonId { get; set; }
+
+    public DateTime ImportDate { get; set; }
+
+    public int Nodes { get; set; }
+
+    public int Versions { get; set; }
+
+    /// <summary>Versions whose bytes were taken over by a hard link (no byte copied).</summary>
+    public int Linked { get; set; }
+
+    /// <summary>Versions whose bytes had to be copied (the file system could not link).</summary>
+    public int Copied { get; set; }
+
+    /// <summary>Versions whose bytes were not found (the version is kept, its content answers 404).</summary>
+    public int Missing { get; set; }
+}

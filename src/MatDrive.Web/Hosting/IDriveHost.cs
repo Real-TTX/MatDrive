@@ -63,6 +63,12 @@ public interface IDriveHost
     /// <summary>Who acts in this request; null outside a request (background work) and for a visitor of a shared link without a sign-in.</summary>
     DriveActor? Actor { get; }
 
+    /// <summary>
+    /// Who acts, with the name and the address of the person (a host that has to look them up, as MatCloud does, answers them here; <see cref="Actor"/> may
+    /// carry the id and the role only). MatDrive copies it into its people before every page and endpoint.
+    /// </summary>
+    Task<DriveActor?> ActorAsync(CancellationToken ct = default) => Task.FromResult(Actor);
+
     /// <summary>The layout of the host that MatDrive's pages are drawn in (its menu, its bar, its brand).</summary>
     string Layout { get; }
 

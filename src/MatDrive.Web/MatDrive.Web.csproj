@@ -10,6 +10,14 @@
     <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
     <GenerateEmbeddedFilesManifest>false</GenerateEmbeddedFilesManifest>
     <InvariantGlobalization>false</InvariantGlobalization>
+
+    <!-- packed with MatDrive.CloudModule under one version (workflow module.yml); the standalone MatDrive takes it as a project -->
+    <Version>$(MatDriveModuleVersion)</Version>
+    <InformationalVersion>$(MatDriveModuleVersion)</InformationalVersion>
+    <IsPackable>true</IsPackable>
+    <PackageId>$(AssemblyName)</PackageId>
+    <Description>MatDrive, the product: data, business layer, pages, the API for apps, texts and scripts as a Razor class library (MatDesign docs/PRODUCT-MODULES.md).</Description>
+    <RepositoryUrl>https://github.com/Real-TTX/MatDrive</RepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup>

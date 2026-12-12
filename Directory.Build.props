@@ -19,6 +19,12 @@
     <MatDriveMajor>0</MatDriveMajor>
     <MatDriveMinor>1</MatDriveMinor>
 
+    <!-- The module MatCloud takes (MatDrive.Web + MatDrive.CloudModule, one version, workflow module.yml, tag MatDrive.Module/v<version>): SemVer of its own. -->
+    <MatDriveModuleVersion>1.0.0</MatDriveModuleVersion>
+
+    <!-- MatCloud's module contract the adapter is built against (GitHub Packages, nuget.config): its major is the one MatCloud checks at the start. -->
+    <MatCloudModulesVersion>1.2.0</MatCloudModulesVersion>
+
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
     <Channel Condition="'$(Channel)' == ''">local</Channel>
     <BuildDate Condition="'$(BuildDate)' == ''">$([System.DateTime]::UtcNow.ToString('yyyyMMdd'))</BuildDate>

@@ -129,7 +129,7 @@ public static class AppApiEndpoints
     private static async ValueTask<object?> PersonAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;
-        if (http.RequestServices.GetRequiredService<IDriveHost>().Actor is not { } actor)
+        if (await http.RequestServices.GetRequiredService<IDriveHost>().ActorAsync(http.RequestAborted) is not { } actor)
         {
             return Error(StatusCodes.Status401Unauthorized, Localization.Text.T("Files.Api.SignIn"), null);
         }

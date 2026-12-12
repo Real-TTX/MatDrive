@@ -2,8 +2,10 @@
   <Folder Name="/src/">
     <Project Path="src/MatDrive.Web/MatDrive.Web.csproj" />
     <Project Path="src/MatDrive/MatDrive.csproj" />
+    <Project Path="src/MatDrive.CloudModule/MatDrive.CloudModule.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MatDrive.Tests/MatDrive.Tests.csproj" />
+    <Project Path="tests/MatDrive.CloudModule.Tests/MatDrive.CloudModule.Tests.csproj" />
   </Folder>
 </Solution>

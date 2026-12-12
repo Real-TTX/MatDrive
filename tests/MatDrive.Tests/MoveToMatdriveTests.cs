@@ -130,6 +130,16 @@ public sealed class MoveToMatdriveTests
         Assert.Empty(pages.Where(p => fixedAddress.IsMatch(File.ReadAllText(p))).Select(Path.GetFileName));
     }
 
+    [Fact]
+    public void The_product_has_no_file_at_a_path_its_host_uses()
+    {
+        // a host has Pages/_ViewStart.cshtml and its layouts: of two Razor files at one path only one runs (MatCloud's rule 2 of PRODUCT-MODULES.md)
+        var pages = Path.Combine(FindRoot(), "src", "MatDrive.Web", "Pages");
+        Assert.False(File.Exists(Path.Combine(pages, "_ViewStart.cshtml")));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(pages, "Shared")).Select(Path.GetFileName).Where(f => f!.StartsWith("_Layout", StringComparison.Ordinal)));
+        Assert.All(Directory.EnumerateFiles(Path.Combine(pages, "Shared")).Select(Path.GetFileName), f => Assert.True(f!.StartsWith("_MatDrive", StringComparison.Ordinal) || f.StartsWith("_Drive", StringComparison.Ordinal), f));
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>The product's migrations after Initial (they run on both hosts as they are).</summary>

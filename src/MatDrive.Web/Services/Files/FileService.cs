@@ -614,7 +614,7 @@ public static class FileService
         return (status, version?.Sha256);
     }
 
-    private static async Task<string?> ReadTextStartAsync(BlobStore store, Guid blob, int max, CancellationToken ct)
+    internal static async Task<string?> ReadTextStartAsync(BlobStore store, Guid blob, int max, CancellationToken ct)
     {
         try
         {

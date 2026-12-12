@@ -164,7 +164,11 @@
     <template data-app-menu>@Html.Raw(AppMenus.ToJson(AppMenus.For(menu, Me.IsAdmin)))</template>
 
     @* MatDrive (the product): where its pages are, the menu "New", the texts of the scripts, drive.js (MatDrive.Web: Pages/Shared/_MatDriveShell) *@
-    <partial name="_MatDriveShell" model="menu" />
+    @if (ViewData["MatDriveShell"] is not true)
+    {
+        @* a page of the shell (the account, the administration): the product's pages bring it in their own layout (_MatDriveLayout) *@
+        <partial name="_MatDriveShell" model="menu" />
+    }
 
     <div class="mat-menu" id="user-menu" role="menu" aria-label="@user.DisplayName" hidden>
         <div class="mat-menu__head">

@@ -1,6 +1,7 @@
 @page "/Admin/Activity"
 @model MatDrive.Pages.Admin.ActivityModel
 @{
+    Layout = "_MatDriveLayout";
     ViewData["Title"] = L["Activity.Title"].Value;
     ViewData["PageSub"] = L["Activity.Sub"].Value;
     ViewData["Crumbs"] = new List<(string, string?)> { (L["Admin.Title"].Value, null), (L["Activity.Title"].Value, null) };

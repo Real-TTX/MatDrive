@@ -20,7 +20,10 @@ admin widgets to a shell. It names one **quota** per person, `storage` (the spac
 Razor class library **`src/MatDrive.Web`** (data in the schema `matdrive`, the business layer, the pages, the API for apps, texts, scripts and styles); **`src/MatDrive`** is
 its standalone shell (accounts, sessions, sign-in, app passwords, administration of people and the system, MatPlatform, the layout, the PWA). The product knows its
 host only through its seam (`Hosting/IDriveHost` …) and never references MatCloud, MatPlatform or the shell (a test checks). Feature stop for MatCloud's
-`MatCloud.Apps.Drive`: a feature of the Drive goes into MatDrive.Web.
+`MatCloud.Apps.Drive`: a feature of the Drive goes into MatDrive.Web. **`src/MatDrive.CloudModule`** is the adapter for MatCloud (`DriveModule : ICloudModule` on the
+SDK `MatCloud.Modules`, nothing else of MatCloud); `MatDrive.Web` and `MatDrive.CloudModule` are published together with one version (`MatDriveModuleVersion` in
+`Directory.Build.props`, `.github/workflows/module.yml`, GitHub Packages, tag `MatDrive.Module/v<x>`): a change of either needs a new version. `nuget.config` reads
+`NUGET_AUTH_TOKEN` for `MatCloud.Modules` (CI: the workflow's token; a computer: `gh auth token` with read:packages).
 
 Stack: ASP.NET Core on **.NET 10**, C#, **Razor Pages**, EF Core + **PostgreSQL** (metadata), the bytes of the files in the data volume (`/data/files`, `BlobStore`),
 the **MatUi** toolkit of the sister project MatDesign (`wwwroot/matui`, 0.13.0, copied: never edit by hand), plain JavaScript ES modules without a build
@@ -61,9 +64,14 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
                              Activity, StorageLocation(+Access), UploadSession), MatDriveDb.cs (schema matdrive), Migrations/ (Initial, AppApi …)
   Services/Files/ … Office/ Locations/ WebDav/ (as below), PeopleService (people copied from the host), PersonDataService (GDPR part), DriveSettings,
                              Files/AppItems (business layer of the API for apps), NameRules, Saves (device + app of a save), DriveHousekeeping (clean-up, numbers, usage)
+  Services/Import/           DriveImportService: the move of another drive's rows with their ids (hard links of the bytes, once per source and person: table Import)
   Pages/                     Drive/, Drives/, Public/, Locations/, Office/, Admin/Locations, Admin/Activity, Shared/_Drive* partials, _MatDriveHead, _MatDriveShell
-                             (#md-shell data-matdrive-base, menu New, texts, drive.js), _MatDriveMenu; _ViewStart takes IDriveHost.Layout
+                             (#md-shell data-matdrive-base, menu New, texts, drive.js), _MatDriveMenu, _MatDriveLayout (inside IDriveHost.Layout: the head, the
+                             shell, the menu); a _ViewStart per folder (never Pages/_ViewStart: the host has its own at that path)
   wwwroot/js|css             the scripts (util.js addr()/base(): no fixed addresses) and styles of the product
+src/MatDrive.CloudModule     THE ADAPTER for MatCloud (package): DriveModule (app drive, /Drive, guests write/calc/show/sync/pdf, MatDriveDb), CloudDriveHost
+                             (IDriveHost on the SDK), DriveEdge, DriveMove + DriveStart (the move of MatCloud's old Drive), DriveRedirects, Pages/Shared/_DriveCloudMenu
+tests/MatDrive.CloudModule.Tests  the adapter in a fake MatCloud (FakeCloud: the SDK's host services, TestServer)
 src/MatDrive                 THE STANDALONE SHELL (deployable): Hosting/StandaloneDriveHost (IDriveHost, ShellOfficeBindings, StandaloneDavSignIn),
                              Hosting/StandaloneAppApi (the API for apps behind HTTP Basic + app password, X-Device-Name, X-App), AppDbContext (User, UserSession,
                              AppPassword, SystemSetting; migration MoveToMatdrive), accounts, administration, MatPlatform, the layout

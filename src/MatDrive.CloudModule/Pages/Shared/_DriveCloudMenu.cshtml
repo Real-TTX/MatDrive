@@ -1,0 +1,24 @@
+@model bool
+@inject MenuService Menus
+@*
+    The menu of MatDrive in MatCloud's switcher (ICloudModule.MenuPartial; the model says whether it is the open one). On MatDrive's pages (the open menu) it is
+    MatDrive's own menu (_MatDriveMenu: New, My Drive, the shared drives, shared with me, recent, starred, trash, the space); on MatCloud's other pages, where
+    the switcher only might open it, the plain entries (no query of MatDrive there).
+*@
+<nav class="mat-nav__scroll" aria-label="@L["Drive.My"]" data-nav-panel="drive" hidden="@(!Model)">
+    @if (Model)
+    {
+        <partial name="_MatDriveMenu" model="await Menus.GetAsync()" />
+    }
+    else
+    {
+        <ul class="mat-nav__list">
+            <li><a class="mat-nav__item" href="@Where.Prefix/drive">@Ui.Icon("hard-drive")<span>@L["Drive.My"]</span></a></li>
+            <li><a class="mat-nav__item" href="@Where.Prefix/drive/shared">@Ui.Icon("users")<span>@L["Drive.SharedWithMe"]</span></a></li>
+            <li><a class="mat-nav__item" href="@Where.Prefix/drive/recent">@Ui.Icon("clock")<span>@L["Drive.Recent"]</span></a></li>
+            <li><a class="mat-nav__item" href="@Where.Prefix/drive/starred">@Ui.Icon("star")<span>@L["Drive.Starred"]</span></a></li>
+            <li><a class="mat-nav__item" href="@Where.Prefix/drive/trash">@Ui.Icon("trash")<span>@L["Drive.Trash"]</span></a></li>
+            <li><a class="mat-nav__item" href="@Where.Prefix/drives">@Ui.Icon("shared-drive")<span>@L["Drive.SharedDrives"]</span></a></li>
+        </ul>
+    }
+</nav>

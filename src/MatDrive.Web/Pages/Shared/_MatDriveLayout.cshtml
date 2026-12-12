@@ -1,0 +1,20 @@
+@inject MenuService Menus
+@*
+    The layout of MatDrive's pages inside the layout of its host (IDriveHost.Layout: the standalone MatDrive's _Layout, MatCloud's _Layout). It brings what
+    MatDrive needs on every page and a host does not know: #md-shell with the base path, the menu "New", the texts of the scripts and drive.js
+    (_MatDriveShell), the stylesheets a page names in its section Head (in the body: a host need not render that section), and it passes the sections
+    TopActions and Scripts on to the host. The host's layout sees ViewData["MatDriveShell"] and leaves its own copy of the shell out.
+*@
+@{
+    Layout = DriveHost.Layout;
+    ViewData["MatDriveShell"] = true;
+}
+@await RenderSectionAsync("Head", required: false)
+<partial name="_MatDriveShell" model="await Menus.GetAsync()" />
+@RenderBody()
+@section TopActions {
+    @await RenderSectionAsync("TopActions", required: false)
+}
+@section Scripts {
+    @await RenderSectionAsync("Scripts", required: false)
+}

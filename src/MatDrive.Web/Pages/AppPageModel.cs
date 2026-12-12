@@ -26,7 +26,7 @@ public abstract class AppPageModel : PageModel
 
     public override async Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
     {
-        if (DriveHost.Actor is { } actor)
+        if (await DriveHost.ActorAsync(HttpContext.RequestAborted) is { } actor)
         {
             await PeopleService.EnsureAsync(HttpContext.RequestServices.GetRequiredService<MatDriveDb>(), actor, HttpContext.RequestAborted);
         }

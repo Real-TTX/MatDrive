@@ -39,6 +39,9 @@ public sealed class IndexModel(MatDriveDb db, Hosting.IOfficeBindings bindings) 
 
     public ToolbarModel Toolbar { get; private set; } = null!;
 
+    /// <summary>The view of the list: a table or a gallery (<see cref="ListViews"/>: the address's choice, else the remembered one).</summary>
+    public string Show { get; private set; } = ListViews.List;
+
     public PagerModel Pager { get; private set; } = null!;
 
     public string Title { get; private set; } = string.Empty;
@@ -142,13 +145,13 @@ public sealed class IndexModel(MatDriveDb db, Hosting.IOfficeBindings bindings) 
 
         CanCopyToLocation = Mode != "trash" && await LocationAccess.CanWriteAnyAsync(db, UserId);
 
+        Show = ListViews.Current(HttpContext, "files");
         Toolbar = new ToolbarModel
         {
             Id = "files",
             Action = Request.Path,
             Label = Title,
             Search = search,
-            SearchField = true,
             SearchPlaceholder = Text.T(Mode == "search" ? "Drive.Search" : "Drive.SearchHere"),
             Filters = [new FilterField("type", Text.T("Drive.Col.Type"), FileTypes.Categories.Select(c => new FilterOption(c, Text.T("Types." + c))).ToList(), type)],
             SortOptions = [new("name", Text.T("Common.Name")), new("modified", Text.T("Drive.Col.Modified")), new("size", Text.T("Drive.Col.Size"))],
@@ -156,7 +159,7 @@ public sealed class IndexModel(MatDriveDb db, Hosting.IOfficeBindings bindings) 
             Descending = desc,
             DefaultSort = View is "recent" or "shared" ? "modified" : "name",
             DefaultDescending = View is "recent" or "shared",
-            Views = [new ViewOption("list", Text.T("Lists.View.Table"), "list"), new ViewOption("gallery", Text.T("Lists.View.Gallery"), "grid")],
+            Views = ListViews.Options(Request, Show),
             Total = Listing.Total,
             Matching = Listing.Total,
             Noun = Text.T("Drive.Items"),

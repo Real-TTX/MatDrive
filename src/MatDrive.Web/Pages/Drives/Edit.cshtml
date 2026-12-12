@@ -8,19 +8,19 @@
 
 @if (!Model.IsNew)
 {
-    <md-tabs label="@L["Drives.One"]">
-        <md-tab href="@Where.Prefix/drives/edit?id=@Model.Id" active="true">@L["Drives.Tab.General"]</md-tab>
-        <md-tab href="@Where.Prefix/drives/members?id=@Model.Id">@L["Drives.Tab.Members"]</md-tab>
-    </md-tabs>
+    <mat-tabs label="@L["Drives.One"]">
+        <mat-tab href="@Where.Prefix/drives/edit?id=@Model.Id" active="true">@L["Drives.Tab.General"]</mat-tab>
+        <mat-tab href="@Where.Prefix/drives/members?id=@Model.Id">@L["Drives.Tab.Members"]</mat-tab>
+    </mat-tabs>
 }
 
 <form class="mat-form" method="post" novalidate>
-    <partial name="_DriveFormSummary" model="ViewData.ModelState" />
+    <partial name="_MatFormSummary" model="ViewData.ModelState" />
     <div class="mat-card">
         <div class="mat-card__body mat-form">
-            <md-field name="Name" label="@L["Common.Name"]" required value="@Model.Name" maxlength="120" autofocus disabled="@(!Model.CanManage)" msg-required="@L["Common.NameRequired"]" />
-            <md-field name="Description" kind="textarea" label="@L["Item.Description"]" value="@Model.Description" maxlength="1000" rows="3" optional disabled="@(!Model.CanManage)" />
-            <md-field name="Colour" kind="colour" label="@L["Item.Colour"]" value="@Model.Colour" optional disabled="@(!Model.CanManage)" />
+            <mat-field name="Name" label="@L["Common.Name"]" required value="@Model.Name" maxlength="120" autofocus disabled="@(!Model.CanManage)" msg-required="@L["Common.NameRequired"]" />
+            <mat-field name="Description" kind="textarea" label="@L["Item.Description"]" value="@Model.Description" maxlength="1000" rows="3" optional disabled="@(!Model.CanManage)" />
+            <mat-field name="Colour" kind="colour" label="@L["Item.Colour"]" value="@Model.Colour" optional disabled="@(!Model.CanManage)" />
         </div>
     </div>
     @if (Model.Usage is { } usage)
@@ -32,8 +32,8 @@
     }
     @if (Model.CanManage)
     {
-        <md-buttons save="@L[Model.IsNew ? "Drives.Create" : "Common.Save"]" back="@Where.Prefix/drives" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Drives.Delete"]"
-                    delete-confirm="@L["Drives.DeleteConfirm", Model.Name]" delete-ok="@L["Drives.Delete"]" />
+        <mat-buttons save="@L[Model.IsNew ? "Drives.Create" : "Common.Save"]" back="@Where.Prefix/drives" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Drives.Delete"]"
+                    delete-confirm="@L["Drives.DeleteConfirm", Model.Name]"Drives.Delete"]" />
     }
     else
     {

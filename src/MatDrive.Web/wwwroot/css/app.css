@@ -81,7 +81,6 @@
 
 /* ---- Phones --------------------------------------------------------------------------------------------------------- */
 @media (max-width: 599px) {
-  .md-btn-row { flex-wrap: nowrap; }
   .mat-page__head { flex-wrap: wrap; }
   .mat-topbar .mat-crumbs { display: none; }
   .mat-topbar .mat-topbar__actions { margin-left: auto; }

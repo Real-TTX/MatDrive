@@ -18,13 +18,13 @@
 
 @* deleting the account (FORM-09: no danger zone – the destructive button is the last of its row and asks first, FORM-11) *@
 <form class="mat-form" method="post" asp-page-handler="Delete" novalidate>
-    <partial name="_DriveFormSummary" model="ViewData.ModelState" />
+    <partial name="_MatFormSummary" model="ViewData.ModelState" />
     <div class="mat-card">
         <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("user")@L["Data.Delete"]</h2></div>
         <div class="mat-card__body mat-form">
             <p>@L["Data.Delete.Text"]</p>
-            <md-field name="Password" kind="password" label="@L["Data.Delete.Password"]" required autocomplete="current-password" msg-required="@L["Password.Current.Required"]" />
+            <mat-field name="Password" kind="password" label="@L["Data.Delete.Password"]" required autocomplete="current-password" msg-required="@L["Password.Current.Required"]" />
         </div>
     </div>
-    <md-buttons back="/Account" delete-handler="Delete" delete-label="@L["Data.Delete.Button"]" delete-confirm="@L["Data.Delete.Confirm", Model.Email]" delete-ok="@L["Data.Delete.Button"]" />
+    <mat-buttons back="/Account" delete-handler="Delete" delete-label="@L["Data.Delete.Button"]" delete-confirm="@L["Data.Delete.Confirm", Model.Email]"Data.Delete.Button"]" />
 </form>

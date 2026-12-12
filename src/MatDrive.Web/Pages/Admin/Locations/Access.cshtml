@@ -26,7 +26,7 @@
     <div class="mat-card">
         <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("users")@L["Locations.Everyone"]</h2></div>
         <div class="mat-card__body mat-form">
-            <md-field name="Everyone" kind="radios" label="@L["Locations.Everyone.Label"]" value="@Model.Everyone" options="Model.EveryoneChoices" />
+            <mat-field name="Everyone" kind="radios" label="@L["Locations.Everyone.Label"]" value="@Model.Everyone" options="Model.EveryoneChoices" />
             <div class="mat-btn-row mat-btn-row--plain">
                 <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>@L["Common.Save"]</span></button>
             </div>
@@ -43,7 +43,7 @@
         }
         else
         {
-            <md-table caption="@L["Locations.People"]">
+            <mat-table caption="@L["Locations.People"]">
                 <thead>
                     <tr>
                         <th scope="col">@L["Locations.Col.Person"]</th>
@@ -81,13 +81,13 @@
                         </tr>
                     }
                 </tbody>
-            </md-table>
+            </mat-table>
         }
 
         <form class="mat-form md-loc-add" method="post" asp-page-handler="Add" asp-route-id="@Model.Id" novalidate>
             <h3 class="md-loc-add__title">@L["Locations.Access.Add"]</h3>
-            <md-field name="Email" kind="email" label="@L["Locations.Access.Email"]" value="@Model.Email" required autocomplete="off" msg-required="@L["Locations.Access.EmailRequired"]" />
-            <md-field name="Role" kind="radios" label="@L["Locations.Col.Role"]" value="@Model.Role" options="Model.RoleChoices" />
+            <mat-field name="Email" kind="email" label="@L["Locations.Access.Email"]" value="@Model.Email" required autocomplete="off" msg-required="@L["Locations.Access.EmailRequired"]" />
+            <mat-field name="Role" kind="radios" label="@L["Locations.Col.Role"]" value="@Model.Role" options="Model.RoleChoices" />
             <div class="mat-btn-row mat-btn-row--plain">
                 <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("plus")<span>@L["Locations.Access.AddButton"]</span></button>
             </div>

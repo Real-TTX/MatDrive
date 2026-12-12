@@ -27,7 +27,7 @@
 <div class="md-explorer mat-list md-loc" id="md-loc-explorer" data-view-scope data-selectable
      data-location="@Model.Id" data-path="@Model.DisplayPath" data-location-name="@Model.Location.Name" data-kind="@Model.Location.Kind.ToString().ToLowerInvariant()"
      data-can-edit="@(Model.CanEdit ? "true" : "false")" data-permissions="@(Model.Folder.Context.Provider.HasPermissions ? "true" : "false")">
-    <partial name="_DriveToolbar" model="Model.Toolbar" />
+    <partial name="_MatToolbar" model="Model.Toolbar" />
 
     @* what is selected: the actions for several entries at once *@
     <div class="mat-bulk md-bulk" data-bulk-bar hidden>
@@ -66,14 +66,14 @@
     {
         var searching = Model.Toolbar.SearchActive || Model.Toolbar.ActiveFilters > 0;
         <div class="md-dropzone-host">
-            <partial name="_DriveEmpty" model="@(new EmptyStateModel("folder-open", L[searching ? "Locations.NoMatch" : "Locations.Folder.Empty"].Value,
+            <partial name="_MatEmpty" model="@(new EmptyStateModel("folder-open", L[searching ? "Locations.NoMatch" : "Locations.Folder.Empty"].Value,
                 L[searching ? "Lists.ChangeTools" : Model.CanEdit ? "Locations.Folder.EmptyText" : "Locations.Folder.EmptyReadOnly"].Value, !searching, null, null, Model.Toolbar.UrlReset()))" />
         </div>
     }
     else
     {
-        <div class="md-dropzone-host" data-view="list">
-            <md-table caption="@Model.Title">
+        <div class="md-dropzone-host" data-view="list" hidden="@(Model.Show != ListViews.List)">
+            <mat-table caption="@Model.Title">
                 <thead>
                     <tr>
                         <th scope="col" class="mat-table__check"><input type="checkbox" class="mat-check__input" data-select-all aria-label="@L["Locations.SelectAll"]" /></th>
@@ -112,10 +112,10 @@
                         </tr>
                     }
                 </tbody>
-            </md-table>
+            </mat-table>
         </div>
 
-        <div class="md-dropzone-host" data-view="gallery" hidden>
+        <div class="md-dropzone-host" data-view="gallery" hidden="@(Model.Show != ListViews.Gallery)">
             <div class="mat-gallery md-gallery">
                 @foreach (var e in Model.Folder.Items)
                 {
@@ -148,7 +148,7 @@
         </div>
     }
 
-    <partial name="_DrivePager" model="Model.Pager" />
+    <partial name="_MatPager" model="Model.Pager" />
 
     <div class="mat-actions md-loc-actions">
         @if (Model.CanEdit && Model.Folder.Error is null)

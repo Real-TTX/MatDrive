@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text;
 
+using MatUi.Razor;
+
 namespace MatDrive.Services;
 
 /// <summary>
@@ -15,7 +17,7 @@ public sealed class Assets
     public Assets(IWebHostEnvironment env)
     {
         _env = env;
-        Sprite = Read(env, "matui/matui-icons.svg") + MatDrive.Hosting.DriveAssets.AppIcons;
+        Sprite = Read(env, UiAssets.Sprite) + MatDrive.Hosting.DriveAssets.AppIcons;
         IconNames = System.Text.RegularExpressions.Regex.Matches(Sprite, "id=\"mat-i-([a-z0-9-]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
     }
 

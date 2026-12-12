@@ -6,9 +6,16 @@
 #   Postgres: localhost:4812          (for "dotnet run" outside Docker, see appsettings.Development.json)
 name: matdrive-local
 
+secrets:
+  nuget_auth_token:
+    environment: NUGET_AUTH_TOKEN
+
 services:
   web:
-    build: .
+    build:
+      context: .
+      # MatUi comes from GitHub Packages: the build reads NUGET_AUTH_TOKEN of the computer (redeploy.ps1 takes "gh auth token"); never in a layer
+      secrets: [nuget_auth_token]
     image: matdrive:local
     restart: unless-stopped
     ports:

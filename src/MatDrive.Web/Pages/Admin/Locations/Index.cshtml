@@ -11,16 +11,16 @@
 }
 
 <div class="mat-list">
-    <partial name="_DriveToolbar" model="Model.Toolbar" />
+    <partial name="_MatToolbar" model="Model.Toolbar" />
 
     @if (Model.Items.Count == 0)
     {
         var first = Model.Toolbar.Total == 0;
-        <partial name="_DriveEmpty" model="@(new EmptyStateModel("server", L[first ? "Locations.Admin.Empty" : "Locations.Admin.NoMatch"].Value, L[first ? "Locations.Admin.EmptyText" : "Lists.ChangeTools"].Value, first, Where.At("/Admin/Locations/Edit"), L["Locations.New"].Value, Model.Toolbar.UrlReset()))" />
+        <partial name="_MatEmpty" model="@(new EmptyStateModel("server", L[first ? "Locations.Admin.Empty" : "Locations.Admin.NoMatch"].Value, L[first ? "Locations.Admin.EmptyText" : "Lists.ChangeTools"].Value, first, Where.At("/Admin/Locations/Edit"), L["Locations.New"].Value, Model.Toolbar.UrlReset()))" />
     }
     else
     {
-        <md-table caption="@L["Locations.Title"]">
+        <mat-table caption="@L["Locations.Title"]">
             <thead>
                 <tr>
                     <th scope="col">@L["Common.Name"]</th>
@@ -81,10 +81,10 @@
                     </tr>
                 }
             </tbody>
-        </md-table>
+        </mat-table>
     }
 
-    <partial name="_DrivePager" model="Model.Pager" />
+    <partial name="_MatPager" model="Model.Pager" />
 
     <div class="mat-actions">
         <a class="mat-btn mat-btn--primary" href="@Where.Prefix/Admin/Locations/Edit">@Ui.Icon("plus")<span>@L["Locations.New"]</span></a>

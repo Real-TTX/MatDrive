@@ -27,6 +27,9 @@ public sealed class IndexModel(MatDriveDb db, LocationConnections connections) :
 
     public ToolbarModel Toolbar { get; private set; } = null!;
 
+    /// <summary>The view of the list: a table or a gallery (<see cref="ListViews"/>: the address's choice, else the remembered one).</summary>
+    public string Show { get; private set; } = ListViews.List;
+
     public PagerModel Pager { get; private set; } = null!;
 
     public LocationStatus? Status { get; private set; }
@@ -74,20 +77,20 @@ public sealed class IndexModel(MatDriveDb db, LocationConnections connections) :
         Crumbs = crumbs;
         ViewData["NavKey"] = "location-" + Id;
         ShowHidden = hidden;
+        Show = ListViews.Current(HttpContext, "loc");
         Toolbar = new ToolbarModel
         {
             Id = "location",
             Action = BrowseUrl(Where, Id, folder.Path),
             Label = Title,
             Search = search,
-            SearchField = true,
             SearchPlaceholder = Text.T("Locations.SearchHere"),
             Filters = [new FilterField("type", Text.T("Locations.Col.Type"), FileTypes.Categories.Select(c => new FilterOption(c, Text.T("Types." + c))).ToList(), type)],
             SortOptions = [new("name", Text.T("Common.Name")), new("modified", Text.T("Locations.Col.Modified")), new("size", Text.T("Locations.Col.Size"))],
             Sort = sort,
             Descending = desc,
             DefaultSort = "name",
-            Views = [new ViewOption("list", Text.T("Lists.View.Table"), "list"), new ViewOption("gallery", Text.T("Lists.View.Gallery"), "grid")],
+            Views = ListViews.Options(Request, Show),
             Total = folder.Total,
             Matching = folder.Matching,
             Noun = Text.T("Locations.Items"),

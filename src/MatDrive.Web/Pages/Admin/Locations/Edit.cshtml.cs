@@ -1,4 +1,4 @@
-using MatDrive.Controls;
+using MatUi.Razor;
 using MatDrive.Data;
 using MatDrive.Localization;
 using MatDrive.Services.Locations;
@@ -188,5 +188,5 @@ public sealed class EditModel(MatDriveDb db, LocationConnections connections) : 
     }
 
     /// <summary>The address of a handler of this page with its query (the id stays).</summary>
-    public string HandlerUrl(string handler) => ButtonRowTagHelper.HandlerUrl(Request, handler);
+    public string HandlerUrl(string handler) => MatUi.Razor.ButtonRowTagHelper.HandlerUrl(Request, handler);
 }

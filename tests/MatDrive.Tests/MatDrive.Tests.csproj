@@ -21,4 +21,9 @@
     <ProjectReference Include="..\..\src\MatDrive\MatDrive.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- MatUi's sprite from the restored package (the platform definition's icons are checked against it) -->
+    <None Include="$(NuGetPackageRoot)matui/$(MatUiVersion)/staticwebassets/img/matui-icons.svg" Link="Fixtures/MatUi/matui-icons.svg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

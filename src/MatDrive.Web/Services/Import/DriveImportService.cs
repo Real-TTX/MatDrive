@@ -38,15 +38,17 @@ public static class DriveImportService
     /// <summary>Moves the identities of nodes and versions past these ids, so that nothing MatDrive makes meets an id of the store (never backwards).</summary>
     public static async Task ReserveIdsAsync(MatDriveDb db, long maxNodeId, long maxVersionId, CancellationToken ct = default)
     {
-        foreach (var (table, max) in new[] { ("Node", maxNodeId), ("NodeVersion", maxVersionId) })
+        // the tables are named here, the highest ids are parameters
+        if (maxNodeId > 0)
         {
-            if (max <= 0)
-            {
-                continue;
-            }
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT setval(pg_get_serial_sequence('matdrive.\"Node\"', 'Id'), GREATEST({maxNodeId}, (SELECT COALESCE(MAX(\"Id\"), 1) FROM matdrive.\"Node\")), true)", ct);
+        }
 
-            await db.Database.ExecuteSqlRawAsync(
-                $"SELECT setval(pg_get_serial_sequence('matdrive.\"{table}\"', 'Id'), GREATEST({max}, (SELECT COALESCE(MAX(\"Id\"), 1) FROM matdrive.\"{table}\")), true)", ct);
+        if (maxVersionId > 0)
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT setval(pg_get_serial_sequence('matdrive.\"NodeVersion\"', 'Id'), GREATEST({maxVersionId}, (SELECT COALESCE(MAX(\"Id\"), 1) FROM matdrive.\"NodeVersion\")), true)", ct);
         }
     }
 

@@ -16,8 +16,8 @@
             <p class="mat-muted">@L["Links.Protected.Text"]</p>
         </div>
         <form class="mat-form" method="post" novalidate>
-            <partial name="_DriveFormSummary" model="ViewData.ModelState" />
-            <md-field name="Password" kind="password" label="@L["Links.Password"]" required autocomplete="current-password" autofocus msg-required="@L["Links.Password.Required"]" />
+            <partial name="_MatFormSummary" model="ViewData.ModelState" />
+            <mat-field name="Password" kind="password" label="@L["Links.Password"]" required autocomplete="current-password" autofocus msg-required="@L["Links.Password.Required"]" />
             <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@Ui.Icon("lock")<span>@L["Links.Unlock"]</span></button>
         </form>
     </div>
@@ -76,11 +76,11 @@ else
             <div class="mat-list">
                 @if (Model.Listing.Items.Count == 0)
                 {
-                    <partial name="_DriveEmpty" model="@(new EmptyStateModel("folder-open", L["Drive.Folder.Empty"].Value, L["Links.FolderEmpty"].Value, true))" />
+                    <partial name="_MatEmpty" model="@(new EmptyStateModel("folder-open", L["Drive.Folder.Empty"].Value, L["Links.FolderEmpty"].Value, true))" />
                 }
                 else
                 {
-                    <md-table caption="@Model.Current.Name">
+                    <mat-table caption="@Model.Current.Name">
                         <thead><tr><th scope="col">@L["Common.Name"]</th><th scope="col" class="mat-hide-sm">@L["Drive.Col.Modified"]</th><th scope="col" class="mat-num">@L["Drive.Col.Size"]</th><th scope="col"><span class="mat-sr-only">@L["Common.Actions"]</span></th></tr></thead>
                         <tbody>
                             @foreach (var n in Model.Listing.Items)
@@ -103,7 +103,7 @@ else
                                 </tr>
                             }
                         </tbody>
-                    </md-table>
+                    </mat-table>
                 }
                 <div class="mat-actions">
                     @if (Model.Link.Link.AllowDownload && Model.Listing.Items.Count > 0)

@@ -38,7 +38,6 @@ public sealed class IndexModel(AppDbContext db, MatDriveDb drive) : AppPageModel
             Action = "/Admin/Users",
             Label = Text.T("Users.Title"),
             Search = search,
-            SearchField = true,
             SearchPlaceholder = Text.T("Users.Search"),
             Filters =
             [

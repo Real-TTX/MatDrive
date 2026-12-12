@@ -22,7 +22,7 @@
                 }
                 else
                 {
-                    <md-table caption="@L["Item.People"]">
+                    <mat-table caption="@L["Item.People"]">
                         <thead><tr><th scope="col">@L["Members.Col.Person"]</th><th scope="col">@L["Item.Access"]</th><th scope="col"><span class="mat-sr-only">@L["Common.Actions"]</span></th></tr></thead>
                         <tbody>
                             @foreach (var s in Model.Shares)
@@ -46,14 +46,14 @@
                                 </tr>
                             }
                         </tbody>
-                    </md-table>
+                    </mat-table>
                 }
 
                 <form class="mat-form md-mt" method="post" asp-page-handler="Add" asp-route-id="@Model.Id" novalidate>
-                    <partial name="_DriveFormSummary" model="ViewData.ModelState" />
-                    <md-field name="Email" kind="email" label="@L["Item.ShareWith"]" value="@Model.Email" placeholder="name@example.com" autocomplete="off" required
+                    <partial name="_MatFormSummary" model="ViewData.ModelState" />
+                    <mat-field name="Email" kind="email" label="@L["Item.ShareWith"]" value="@Model.Email" placeholder="name@example.com" autocomplete="off" required
                               hint="@L["Item.ShareWith.Hint"]" msg-required="@L["Account.Login.Email.Required"]" />
-                    <md-field name="NewRole" kind="radios" label="@L["Item.Access"]" value="@Model.NewRole" options="Model.Roles" />
+                    <mat-field name="NewRole" kind="radios" label="@L["Item.Access"]" value="@Model.NewRole" options="Model.Roles" />
                     <div class="mat-btn-row mat-btn-row--plain">
                         <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("share")<span>@L["Item.Share"]</span></button>
                     </div>

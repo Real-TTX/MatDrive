@@ -6,15 +6,15 @@
 }
 
 <div class="mat-list">
-    <partial name="_DriveToolbar" model="Model.Toolbar" />
+    <partial name="_MatToolbar" model="Model.Toolbar" />
 
     @if (Model.Items.Count == 0)
     {
-        <partial name="_DriveEmpty" model="@(new EmptyStateModel("user-circle", L[Model.Toolbar.Total == 0 ? "Users.NoMatch" : "Users.NoMatch"].Value, L[Model.Toolbar.Total == 0 ? "Lists.ChangeTools" : "Lists.ChangeTools"].Value, Model.Toolbar.Total == 0, "/Admin/Users/Edit", L["Users.New"].Value, Model.Toolbar.UrlReset()))" />
+        <partial name="_MatEmpty" model="@(new EmptyStateModel("user-circle", L[Model.Toolbar.Total == 0 ? "Users.NoMatch" : "Users.NoMatch"].Value, L[Model.Toolbar.Total == 0 ? "Lists.ChangeTools" : "Lists.ChangeTools"].Value, Model.Toolbar.Total == 0, "/Admin/Users/Edit", L["Users.New"].Value, Model.Toolbar.UrlReset()))" />
     }
     else
     {
-        <md-table caption="@L["Users.Title"]">
+        <mat-table caption="@L["Users.Title"]">
             <thead>
                 <tr><th scope="col">@L["Users.Col.User"]</th><th scope="col">@L["Users.Col.Role"]</th><th scope="col">@L["Common.Status"]</th><th scope="col" class="mat-hide-md">@L["Users.Col.LastLogin"]</th><th scope="col" class="mat-num mat-hide-sm">@L["System.Used"]</th><th scope="col"><span class="mat-sr-only">@L["Common.Actions"]</span></th></tr>
             </thead>
@@ -31,10 +31,10 @@
                     </tr>
                 }
             </tbody>
-        </md-table>
+        </mat-table>
     }
 
-    <partial name="_DrivePager" model="Model.Pager" />
+    <partial name="_MatPager" model="Model.Pager" />
 
     <div class="mat-actions">
         <a class="mat-btn mat-btn--primary" href="/Admin/Users/Edit">@Ui.Icon("plus")<span>@L["Users.New"]</span></a>

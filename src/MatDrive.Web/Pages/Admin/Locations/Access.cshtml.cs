@@ -1,4 +1,4 @@
-using MatDrive.Controls;
+using MatUi.Razor;
 using MatDrive.Data;
 using MatDrive.Localization;
 using MatDrive.Services.Locations;
@@ -105,7 +105,7 @@ public sealed class AccessModel(MatDriveDb db) : AppPageModel
         return LocalRedirect(Where.At($"/Admin/Locations/Access?id={Id}"));
     }
 
-    public string HandlerUrl(string handler) => ButtonRowTagHelper.HandlerUrl(Request, handler);
+    public string HandlerUrl(string handler) => MatUi.Razor.ButtonRowTagHelper.HandlerUrl(Request, handler);
 
     private async Task<bool> LoadAsync()
     {

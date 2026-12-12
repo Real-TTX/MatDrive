@@ -10,11 +10,11 @@
 <div class="mat-list">
     @if (Model.Items.Count == 0)
     {
-        <partial name="_DriveEmpty" model="@(new EmptyStateModel("activity", L["Activity.Empty"].Value, L["Activity.EmptyText"].Value, true))" />
+        <partial name="_MatEmpty" model="@(new EmptyStateModel("activity", L["Activity.Empty"].Value, L["Activity.EmptyText"].Value, true))" />
     }
     else
     {
-        <md-table caption="@L["Item.Tab.Activity"]">
+        <mat-table caption="@L["Item.Tab.Activity"]">
             <thead><tr><th scope="col">@L["Activity.Col.Date"]</th><th scope="col">@L["Activity.Col.What"]</th><th scope="col" class="mat-hide-sm">@L["Activity.Col.Item"]</th><th scope="col">@L["Activity.Col.Who"]</th></tr></thead>
             <tbody>
                 @foreach (var a in Model.Items)
@@ -27,7 +27,7 @@
                     </tr>
                 }
             </tbody>
-        </md-table>
+        </mat-table>
     }
     <div class="mat-actions">
         <a class="mat-btn mat-btn--secondary" href="@Model.FolderUrl">@Ui.Icon("back")<span>@L["Common.Back"]</span></a>

@@ -145,7 +145,9 @@ before, the real host).
   request (`MatDriveModuleVersion`, `MatCloud.Apps.Drive` retired: its tables stay for the move, its pages and API are gone); merged only after the owner's review.
 - **The grants** stay as they are: `GuestApps` = write, calc, show, sync, pdf (`DriveContract.GuestApps`), `ReadingGuestApps` none. Storage locations and
   WebDAV are off in MatCloud (`DriveOptions.Locations = false`, no `/dav`); the office editor follows when MatCloud offers `office.edit`.
-- **MatUi's Razor kit** (`<mat-field>`, `<mat-table>` …) replaces the product's own controls once it speaks English and German (MatDrive's UI is bilingual).
+- **MatUi's Razor kit** (MatUi 0.18.0, English and German): the forms, lists and tabs of MatDrive.Web and of the shell are MatUi's helpers since
+  MatDrive.Module 1.1.0 (no own copies any more, `MatUiKitTests`). A host links `UiAssets.Stylesheets` (MatCloud does); the explorer's table/gallery switch
+  is a link of the toolbar (`?show=gallery`, remembered in a cookie per list).
 - **Which parts of MatDrive MatCloud offers first** (section 3; recommended: all but storage locations, WebDAV and the office editor).
 - **Content-addressed bytes** (section 2): recommended not now.
 - **How a share finds a person in MatCloud**: by the exact sign-in name (as MatDo's teams) until MatCloud keeps an e-mail per account.

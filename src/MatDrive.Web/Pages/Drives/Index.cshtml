@@ -6,15 +6,15 @@
 }
 
 <div class="mat-list">
-    <partial name="_DriveToolbar" model="Model.Toolbar" />
+    <partial name="_MatToolbar" model="Model.Toolbar" />
 
     @if (Model.Items.Count == 0)
     {
-        <partial name="_DriveEmpty" model="@(new EmptyStateModel("shared-drive", L[Model.Toolbar.Total == 0 ? "Drives.Empty.Title" : "Lists.NoMatch"].Value, L[Model.Toolbar.Total == 0 ? "Drives.Empty.Text" : "Lists.ChangeTools"].Value, Model.Toolbar.Total == 0, Where.At("/drives/edit"), L["Drives.New"].Value, Model.Toolbar.UrlReset()))" />
+        <partial name="_MatEmpty" model="@(new EmptyStateModel("shared-drive", L[Model.Toolbar.Total == 0 ? "Drives.Empty.Title" : "Lists.NoMatch"].Value, L[Model.Toolbar.Total == 0 ? "Drives.Empty.Text" : "Lists.ChangeTools"].Value, Model.Toolbar.Total == 0, Where.At("/drives/edit"), L["Drives.New"].Value, Model.Toolbar.UrlReset()))" />
     }
     else
     {
-        <md-table caption="@L["Drive.SharedDrives"]">
+        <mat-table caption="@L["Drive.SharedDrives"]">
             <thead>
                 <tr>
                     <th scope="col">@L["Common.Name"]</th>
@@ -45,7 +45,7 @@
                     </tr>
                 }
             </tbody>
-        </md-table>
+        </mat-table>
     }
 
     <div class="mat-actions">

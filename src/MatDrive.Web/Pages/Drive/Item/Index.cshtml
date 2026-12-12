@@ -33,14 +33,14 @@
 }
 
 <form class="mat-form" method="post" novalidate>
-    <partial name="_DriveFormSummary" model="ViewData.ModelState" />
+    <partial name="_MatFormSummary" model="ViewData.ModelState" />
     <div class="mat-card">
         <div class="mat-card__body mat-form">
-            <md-field name="Name" label="@L["Common.Name"]" required value="@Model.Name" maxlength="255" disabled="@(!canEdit)" msg-required="@L["Common.NameRequired"]" />
-            <md-field name="Description" kind="textarea" label="@L["Item.Description"]" value="@Model.Description" maxlength="2000" rows="3" optional disabled="@(!canEdit)" />
+            <mat-field name="Name" label="@L["Common.Name"]" required value="@Model.Name" maxlength="255" disabled="@(!canEdit)" msg-required="@L["Common.NameRequired"]" />
+            <mat-field name="Description" kind="textarea" label="@L["Item.Description"]" value="@Model.Description" maxlength="2000" rows="3" optional disabled="@(!canEdit)" />
             @if (Model.IsFolder)
             {
-                <md-field name="Colour" kind="colour" label="@L["Item.Colour"]" value="@Model.Colour" optional disabled="@(!canEdit)" hint="@L["Item.Colour.Hint"]" />
+                <mat-field name="Colour" kind="colour" label="@L["Item.Colour"]" value="@Model.Colour" optional disabled="@(!canEdit)" hint="@L["Item.Colour.Hint"]" />
             }
         </div>
     </div>
@@ -88,7 +88,7 @@
     }
     else if (canEdit)
     {
-        <md-buttons save="@L["Common.Save"]" back="@Model.FolderUrl" delete-handler="Delete" delete-label="@L["Drive.MoveToTrash"]" delete-confirm="@L["Item.TrashConfirm", Model.Node.Name]" delete-ok="@L["Drive.MoveToTrash"]" />
+        <mat-buttons save="@L["Common.Save"]" back="@Model.FolderUrl" delete-handler="Delete" delete-label="@L["Drive.MoveToTrash"]" delete-confirm="@L["Item.TrashConfirm", Model.Node.Name]"Drive.MoveToTrash"]" />
     }
     else
     {

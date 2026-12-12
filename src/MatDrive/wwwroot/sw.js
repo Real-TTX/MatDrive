@@ -3,11 +3,17 @@
    - Pages of the drive come from the network; a copy of the last folders opened is kept, so without a network the last state of a folder is still shown
      (read-only in effect: every change needs the network). Other pages without a network: the offline page (offline.html) with a button to try again.
    - File content, uploads, the APIs, WebDAV and every change (PUT, POST, DELETE) are never touched. */
-const VERSION = 'matdrive-v4';
+const VERSION = 'matdrive-v5';
 const PAGES = 'md-pages';
 const SHELL = [
-  '/offline.html', '/js/offline.js', '/matui/matui.css', '/matui/matui.js', '/css/app.css', '/favicon.svg', '/img/icon-192.png', '/img/icon-512.png',
-  '/img/logo/matdrive-logo.svg', '/img/logo/matdrive-logo-dark.svg', '/manifest.webmanifest', '/js/util.js', '/js/drive.js', '/js/explorer.js',
+  '/offline.html', '/js/offline.js', '/favicon.svg', '/img/icon-192.png', '/img/icon-512.png', '/manifest.webmanifest',
+  // MatUi from the package (UiAssets; PwaTests hold this list to it)
+  '/_content/MatUi/js/matui.boot.js', '/_content/MatUi/js/matui.js',
+  '/_content/MatUi/css/matui.tokens.css', '/_content/MatUi/css/matui.base.css', '/_content/MatUi/css/matui.shell.css', '/_content/MatUi/css/matui.controls.css',
+  '/_content/MatUi/css/matui.forms.css', '/_content/MatUi/css/matui.pickers.css', '/_content/MatUi/css/matui.lists.css', '/_content/MatUi/css/matui.dialogs.css',
+  '/_content/MatUi/css/matui.layout.css', '/_content/MatUi/css/matui.apps.css', '/_content/MatUi/css/matui-razor.css',
+  // the product (MatDrive.Web)
+  '/_content/MatDrive.Web/css/app.css', '/_content/MatDrive.Web/js/util.js', '/_content/MatDrive.Web/js/drive.js', '/_content/MatDrive.Web/js/explorer.js',
 ];
 const MAX_PAGES = 30;
 
@@ -29,7 +35,7 @@ self.addEventListener('message', event => {
 });
 
 function isStatic(url) {
-  return /^\/(matui|css|js|img)\//.test(url.pathname) || url.pathname === '/favicon.svg' || url.pathname === '/manifest.webmanifest' || url.pathname === '/offline.html';
+  return /^\/(_content|css|js|img)\//.test(url.pathname) || url.pathname === '/favicon.svg' || url.pathname === '/manifest.webmanifest' || url.pathname === '/offline.html';
 }
 
 function isDrivePage(url) {

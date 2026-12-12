@@ -45,7 +45,6 @@ public sealed class IndexModel(MatDriveDb db, LocationConnections connections, L
             Action = Where.At("/Admin/Locations"),
             Label = Text.T("Locations.Title"),
             Search = search,
-            SearchField = true,
             SearchPlaceholder = Text.T("Locations.Admin.Search"),
             Filters =
             [

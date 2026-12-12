@@ -33,7 +33,6 @@ public sealed class ActivityModel(MatDriveDb db) : AppPageModel
             Action = Where.At("/Admin/Activity"),
             Label = Text.T("Activity.Title"),
             Search = search,
-            SearchField = true,
             SearchPlaceholder = Text.T("Activity.Search"),
             Filters = [new FilterField("action", Text.T("Activity.Col.What"), Actions.Select(x => new FilterOption(x, Text.T("Activity.Action." + x))).ToList(), action)],
             SortOptions = [new("date", Text.T("Activity.Col.Date"))],

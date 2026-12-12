@@ -38,7 +38,7 @@
 <div class="md-explorer mat-list" id="md-explorer" data-view-scope data-selectable
      data-drive="@Model.CurrentDrive!.Id" data-folder="@Model.Folder?.Id" data-mode="@Model.Mode" data-can-add="@(Model.CanAdd ? "true" : "false")" data-office="@office"
      data-to-location="@(Model.CanCopyToLocation ? "true" : "false")">
-    <partial name="_DriveToolbar" model="Model.Toolbar" />
+    <partial name="_MatToolbar" model="Model.Toolbar" />
 
     @* what is selected: the actions for several items at once (LIST-07 for many) *@
     <div class="mat-bulk md-bulk" data-bulk-bar hidden>
@@ -76,13 +76,13 @@
             _ => ("folder-open", L["Drive.Folder.Empty"].Value, L[Model.CanAdd ? "Drive.Folder.EmptyText" : "Drive.Folder.EmptyReadOnly"].Value),
         };
         <div class="md-dropzone-host">
-            <partial name="_DriveEmpty" model="@(new EmptyStateModel(icon, title, text, !searching, null, null, Model.Toolbar.UrlReset()))" />
+            <partial name="_MatEmpty" model="@(new EmptyStateModel(icon, title, text, !searching, null, null, Model.Toolbar.UrlReset()))" />
         </div>
     }
     else
     {
-        <div class="md-dropzone-host" data-view="list">
-            <md-table caption="@Model.Title">
+        <div class="md-dropzone-host" data-view="list" hidden="@(Model.Show != ListViews.List)">
+            <mat-table caption="@Model.Title">
                 <thead>
                     <tr>
                         <th scope="col" class="mat-table__check"><input type="checkbox" class="mat-check__input" data-select-all aria-label="@L["Drive.SelectAll"]" /></th>
@@ -134,10 +134,10 @@
                         </tr>
                     }
                 </tbody>
-            </md-table>
+            </mat-table>
         </div>
 
-        <div class="md-dropzone-host" data-view="gallery" hidden>
+        <div class="md-dropzone-host" data-view="gallery" hidden="@(Model.Show != ListViews.Gallery)">
             <div class="mat-gallery md-gallery">
                 @foreach (var n in Model.Listing.Items)
                 {
@@ -169,7 +169,7 @@
         </div>
     }
 
-    <partial name="_DrivePager" model="Model.Pager" />
+    <partial name="_MatPager" model="Model.Pager" />
 
     <div class="mat-actions">
         @if (Model.CanAdd)

@@ -83,10 +83,6 @@
 
 /* ---- phones ------------------------------------------------------------------------------------------------------------ */
 @media (max-width: 599px) {
-  /* the row under the edit page (Save, Back, Test connection, Remove) stays one line: every button but the first shows its icon only, as <md-buttons> says;
-     the label stays for screen readers (and as the tooltip) */
-  .md-btn-row .md-btn-collapse > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .md-btn-row .md-btn-collapse { gap: 0; }
   .md-loc-space .mat-meter { width: 80px; }
   .md-loc-actions .md-loc-space { width: 100%; }
   .md-loc-where { max-width: none; }

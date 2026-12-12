@@ -8,14 +8,14 @@
 }
 
 <div class="mat-list">
-    <partial name="_DriveToolbar" model="Model.Toolbar" />
+    <partial name="_MatToolbar" model="Model.Toolbar" />
     @if (Model.Items.Count == 0)
     {
-        <partial name="_DriveEmpty" model="@(new EmptyStateModel("activity", L["Activity.Empty"].Value, L["Activity.EmptyText"].Value, Model.Toolbar.Search is null, null, null, Model.Toolbar.UrlReset()))" />
+        <partial name="_MatEmpty" model="@(new EmptyStateModel("activity", L["Activity.Empty"].Value, L["Activity.EmptyText"].Value, Model.Toolbar.Search is null, null, null, Model.Toolbar.UrlReset()))" />
     }
     else
     {
-        <md-table caption="@L["Activity.Title"]">
+        <mat-table caption="@L["Activity.Title"]">
             <thead><tr><th scope="col">@L["Activity.Col.Date"]</th><th scope="col">@L["Activity.Col.Who"]</th><th scope="col">@L["Activity.Col.What"]</th><th scope="col" class="mat-hide-sm">@L["Activity.Col.Item"]</th></tr></thead>
             <tbody>
                 @foreach (var a in Model.Items)
@@ -37,7 +37,7 @@
                     </tr>
                 }
             </tbody>
-        </md-table>
+        </mat-table>
     }
-    <partial name="_DrivePager" model="Model.Pager" />
+    <partial name="_MatPager" model="Model.Pager" />
 </div>

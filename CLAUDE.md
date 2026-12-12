@@ -26,7 +26,9 @@ SDK `MatCloud.Modules`, nothing else of MatCloud); `MatDrive.Web` and `MatDrive.
 `NUGET_AUTH_TOKEN` for `MatCloud.Modules` (CI: the workflow's token; a computer: `gh auth token` with read:packages).
 
 Stack: ASP.NET Core on **.NET 10**, C#, **Razor Pages**, EF Core + **PostgreSQL** (metadata), the bytes of the files in the data volume (`/data/files`, `BlobStore`),
-the **MatUi** toolkit of the sister project MatDesign (`wwwroot/matui`, 0.13.0, copied: never edit by hand), plain JavaScript ES modules without a build
+the **MatUi** toolkit of the sister project MatDesign as the NuGet package `MatUi` (`MatUiVersion` in `Directory.Build.props`, 0.18.0: the files under
+`/_content/MatUi/` – the shell links `UiAssets` – and the Razor helpers `<mat-field>`, `<mat-buttons>`, `<mat-table>`, `<mat-tabs>`, `_MatToolbar`,
+`_MatPager`, `_MatEmpty`, `_MatFormSummary` with their models; never copied, `MatUiKitTests`), plain JavaScript ES modules without a build
 step. Storage providers: SMBLibrary, SSH.NET, FluentFTP (like MatFile). Docker-first. Web port **4810** (pgAdmin 4811, local Postgres 4812). UI languages:
 English and German (catalog in `Resources/Texts/*.json`). Accent: violet `#8e24aa` (white text 7:1).
 
@@ -47,8 +49,8 @@ English and German (catalog in `Resources/Texts/*.json`). Accent: violet `#8e24a
   `matdrive.__EFMigrationsHistory`; both hosts run them); the shell: `dotnet ef migrations add <Name> -p src/MatDrive -s src/MatDrive --context AppDbContext -o Data/Migrations`
   (history pinned to `public`: the database user is called `matdrive`, so the search path finds the product's schema first). At start-up the shell migrates first (its
   `MoveToMatdrive` moved the product's tables once), then the product (`MigrateMatDriveAsync`). Local tool in `dotnet-tools.json`, design-time factories exist.
-- **Updating MatUi:** take the release of MatDesign (`origin/main`): the CSS is the parts of `src/MatUi/wwwroot/css` joined in the order of the first line of `matui.css`;
-  `matui.js`, `matui.boot.js`, `matui-icons.svg` as they are.
+- **Updating MatUi:** raise `MatUiVersion` in `Directory.Build.props` (the package of GitHub Packages, `NUGET_AUTH_TOKEN`); `sw.js` and `offline.html` name the same
+  files (`MatUiKitTests`). Its helpers speak the request's UI culture (English and German built in). Never copy MatUi or one of its helpers into this repository.
 - Write files with the editor tools, not with shell heredocs that contain apostrophes or backslashes.
 
 ## Map
@@ -110,13 +112,12 @@ src/MatDrive
   Services/                  AppMenus (the menus of MatDrive in a shell's bar: MatOS shows them in its status bar while MatDrive's window is in front; _Layout writes them
                              into <template data-app-menu>, matui.js gives them to the shell, MatPlatform's MatAppMenuTagHelper adds data-app-shell from MAT_FRAME_ANCESTORS;
                              the commands click the entries of "New" marked data-app-command; MatDesign docs/PLATFORM.md "The menus of the window in front"),
-                             Ui (icons, logo, bytes), MenuService, InstanceService (numbers, settings, housekeeping), ListModels (toolbar, pager), Dates, Assets
+                             Ui (icons, logo, bytes), MenuService, InstanceService (numbers, settings, housekeeping), ListViews (table or gallery: ?show=, remembered in a cookie), Dates, Assets
   MatPlatform/               copy of the shared package (MatDesign, 2.5.0; tools/matplatform-copy.js): platform contract 2, bindings (MatBindings, the store in
                              /data/matplatform/bindings.json), the Connections area (<mat-connections />), MatIdentity sign-in, back-channel logout, MatSmtpSettings,
                              MAT_FRAME_ANCESTORS. Never edit here.
   Platform/                  MatDrivePlatform (tiles, settings, actions, consumes, launcher Drive + quick actions, admin widgets storage/users, health incl. office.edit;
                              publicUrl fixed while MAT_PUBLIC_URL is set), MatDriveIdentityUsers
-  Controls/                  ONE code base per control: <md-field>, <md-buttons>, <md-table>, <md-tabs>/<md-tab>
   Pages/                     Drive/ (Index = the explorer: /drive, /drive/folder/{id}, /drive/shared-drive/{id}, shared, recent, starred, trash, search; Item = the tabs of an item;
                              Edit = the text editor), Drives/ (shared drives), Public/ (links /l/{token}), Account/ (+ AppPasswords), Admin/ (Users, Locations: list, Edit =
                              General, Access, Connections (<mat-connections /> + what the office editor opens, Check now; /Admin/Integrations redirects here),
@@ -161,7 +162,8 @@ downloads stream with ranges and the CSP of `FileEndpoints.Serve`; a zip is writ
 dot/cross in the menu, the list, the platform health `locations` and the action `checkLocations`). Every change is an activity `location` (target = the name of the location).
 
 **UI (MatDesign rules)**: CRUD = list page (toolbar above, table/gallery, pager under it, actions left below) + separate edit page (Save, Back, space, Delete);
-an item and a shared drive have **tabs**. The explorer is the special UI of the app (like a file manager), built on the toolkit. Icons via `Ui.Icon` (toolkit sprite + `wwwroot/img/app-icons.svg`).
+an item and a shared drive have **tabs**. All of these are MatUi's Razor helpers (`<mat-field>`, `<mat-buttons>`, `<mat-table>`, `<mat-tabs>`, the partials `_MatToolbar`, `_MatPager`,
+`_MatEmpty`, `_MatFormSummary`; `global using MatUi.Razor` in both projects), never an own copy. The explorer is the special UI of the app (like a file manager), built on the toolkit. Icons via `Ui.Icon` (toolkit sprite + `wwwroot/img/app-icons.svg`).
 Every `td` has `data-label`. The version at the foot of the menu links to `/About`. The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLOR-12).
 
 **Code**: Microsoft C# guidelines, file-scoped namespaces, `.editorconfig`. The business layer is static classes taking the product's `MatDriveDb` and the actor (pages and

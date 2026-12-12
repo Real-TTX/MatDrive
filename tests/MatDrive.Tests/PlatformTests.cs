@@ -23,7 +23,7 @@ public sealed class PlatformTests
     [InlineData("en")]
     public void The_definition_is_valid_with_the_icons_of_the_MatUi_sprite(string language)
     {
-        var sprite = MatPlatformValidator.ReadSprite(Path.Combine(Web, "matui", "matui-icons.svg"));
+        var sprite = MatPlatformValidator.ReadSprite(Path.Combine(AppContext.BaseDirectory, "Fixtures", "MatUi", "matui-icons.svg"));
         Assert.Empty(MatPlatformValidator.Validate(MatPlatformBuilder.Build(MatDrivePlatform.Describe, language), sprite));
         Assert.Empty(MatPlatformValidator.Validate(MatPlatformBuilder.Build(o => MatDrivePlatform.Describe(o, "https://drive.example.com"), language), sprite));
     }

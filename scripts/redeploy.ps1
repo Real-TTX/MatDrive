@@ -17,6 +17,8 @@ try {
     # Windows PowerShell 5.1 turns the progress lines docker writes to stderr into errors: judge by the exit code.
     $ErrorActionPreference = 'Continue'
     $compose = @('compose', '-f', 'docker-compose.local.yml')
+    # the build restores MatUi from GitHub Packages (a token with read:packages); the GitHub CLI's when none is set
+    if (-not $env:NUGET_AUTH_TOKEN -and (Get-Command gh -ErrorAction SilentlyContinue)) { $env:NUGET_AUTH_TOKEN = (gh auth token) }
     if ($Clean) {
         docker @compose down -v --remove-orphans
     }

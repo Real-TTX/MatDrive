@@ -39,7 +39,6 @@ public sealed class IndexModel(MatDriveDb db) : AppPageModel
             Action = Where.At("/drives"),
             Label = Text.T("Drive.SharedDrives"),
             Search = search,
-            SearchField = true,
             SearchPlaceholder = Text.T("Drives.Search"),
             Filters = [new FilterField("role", Text.T("Drives.Col.Role"), [new("manager", Text.T("Roles.Manager")), new("editor", Text.T("Roles.Editor")), new("viewer", Text.T("Roles.Viewer"))], role)],
             SortOptions = [new("name", Text.T("Common.Name")), new("used", Text.T("System.Used"))],

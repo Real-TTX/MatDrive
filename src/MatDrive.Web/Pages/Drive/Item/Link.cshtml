@@ -8,7 +8,7 @@
 <partial name="_DriveItemTabs" model="Model" />
 
 <form class="mat-form" method="post" asp-route-link="@Model.LinkId" novalidate>
-    <partial name="_DriveFormSummary" model="ViewData.ModelState" />
+    <partial name="_MatFormSummary" model="ViewData.ModelState" />
     @if (Model.Address is not null)
     {
         <div class="mat-card">
@@ -24,17 +24,17 @@
     }
     <div class="mat-card">
         <div class="mat-card__body mat-form">
-            <md-field name="Role" kind="radios" label="@L["Links.Who"]" value="@Model.Role" options="Model.Roles" hint="@L[Model.IsFolder ? "Links.Who.HintFolder" : "Links.Who.Hint"]" />
-            <md-field name="AllowDownload" kind="switch" label="@L["Links.AllowDownload"]" value="@Model.AllowDownload.ToString()" hint="@L["Links.AllowDownload.Hint"]" />
-            <md-field name="Expires" kind="date" label="@L["Links.Expires"]" value="@Model.Expires" optional hint="@L["Links.Expires.Hint"]" />
-            <md-field name="Password" kind="password" label="@L[Model.HasPassword ? "Links.Password.New" : "Links.Password"]" optional autocomplete="new-password" minlength="6" hint="@L[Model.HasPassword ? "Links.Password.HintSet" : "Links.Password.Hint"]" />
+            <mat-field name="Role" kind="radios" label="@L["Links.Who"]" value="@Model.Role" options="Model.Roles" hint="@L[Model.IsFolder ? "Links.Who.HintFolder" : "Links.Who.Hint"]" />
+            <mat-field name="AllowDownload" kind="switch" label="@L["Links.AllowDownload"]" value="@Model.AllowDownload.ToString()" hint="@L["Links.AllowDownload.Hint"]" />
+            <mat-field name="Expires" kind="date" label="@L["Links.Expires"]" value="@Model.Expires" optional hint="@L["Links.Expires.Hint"]" />
+            <mat-field name="Password" kind="password" label="@L[Model.HasPassword ? "Links.Password.New" : "Links.Password"]" optional autocomplete="new-password" minlength="6" hint="@L[Model.HasPassword ? "Links.Password.HintSet" : "Links.Password.Hint"]" />
             @if (Model.HasPassword)
             {
-                <md-field name="ClearPassword" kind="check" label="@L["Links.Password.Clear"]" value="false" />
+                <mat-field name="ClearPassword" kind="check" label="@L["Links.Password.Clear"]" value="false" />
             }
-            <md-field name="Note" label="@L["Links.Note"]" value="@Model.Note" maxlength="200" optional hint="@L["Links.Note.Hint"]" />
+            <mat-field name="Note" label="@L["Links.Note"]" value="@Model.Note" maxlength="200" optional hint="@L["Links.Note.Hint"]" />
         </div>
     </div>
-    <md-buttons save="@L[Model.IsNew ? "Links.Create" : "Common.Save"]" back="@(Where.At($"/drive/item/{Model.Id}/sharing"))" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Links.Delete"]"
-                delete-confirm="@L["Links.DeleteConfirm"]" delete-ok="@L["Links.Delete"]" />
+    <mat-buttons save="@L[Model.IsNew ? "Links.Create" : "Common.Save"]" back="@(Where.At($"/drive/item/{Model.Id}/sharing"))" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Links.Delete"]"
+                delete-confirm="@L["Links.DeleteConfirm"]"Links.Delete"]" />
 </form>

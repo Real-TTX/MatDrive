@@ -6,7 +6,7 @@ namespace MatDrive.Api;
 /// <summary>
 /// The API for apps of MatDrive (<c>/api/v1/drive</c>): the files and folders of the person's own drive for the apps of a device – MatDrive's desktop and the office
 /// apps open, save, upload and browse here. Its paths, bodies, status codes and the meaning of <c>ETag</c>/<c>If-Match</c> are those of MatCloud's
-/// <c>DriveContract</c> (the "ThixCloud drive" the apps already speak), so an app talks to MatCloud's Drive module and to a standalone MatDrive alike
+/// <c>DriveContract</c> (the "MatCloud drive" the apps already speak), so an app talks to MatCloud's Drive module and to a standalone MatDrive alike
 /// (docs/CLOUD-MODULE.md, "The contract of the devices"). The types are MatDrive's own: the product knows nothing of MatCloud.
 /// <para>
 /// Opening and saving: GET <see cref="Content"/> answers the bytes and the header <c>ETag</c> of the version (<c>"&lt;version id&gt;"</c>); PUT with

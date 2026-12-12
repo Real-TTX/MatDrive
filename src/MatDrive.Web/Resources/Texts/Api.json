@@ -1,0 +1,17 @@
+{
+  "Files.Name.Empty": { "en": "Please enter a name.", "de": "Bitte einen Namen eingeben." },
+  "Files.Name.TooLong": { "en": "The name is too long (at most {0} characters).", "de": "Der Name ist zu lang (höchstens {0} Zeichen)." },
+  "Files.Name.Dots": { "en": "\".\" and \"..\" are no names.", "de": "„.“ und „..“ sind keine Namen." },
+  "Files.Name.Characters": { "en": "A name must not contain these characters: / \\ : * ? \" < > |", "de": "Ein Name darf diese Zeichen nicht enthalten: / \\ : * ? \" < > |" },
+  "Files.Name.End": { "en": "A name must not end with a space or a dot.", "de": "Ein Name darf nicht mit einem Leerzeichen oder einem Punkt enden." },
+  "Files.Name.Reserved": { "en": "\"{0}\" is no allowed name on Windows.", "de": "„{0}“ ist unter Windows kein erlaubter Name." },
+  "Files.Api.NotFound": { "en": "This file or folder does not exist (any more).", "de": "Diese Datei oder diesen Ordner gibt es nicht (mehr)." },
+  "Files.Api.FolderMissing": { "en": "This folder does not exist (any more).", "de": "Diesen Ordner gibt es nicht (mehr)." },
+  "Files.Api.NotInTrash": { "en": "Only an item in the trash can be deleted for good.", "de": "Endgültig löschen lässt sich nur, was im Papierkorb liegt." },
+  "Files.Api.IfMatchMissing": { "en": "A new version needs the version it is based on (If-Match with the ETag, or * to overwrite).", "de": "Eine neue Version braucht den Stand, auf dem sie beruht (If-Match mit dem ETag, oder * zum Überschreiben)." },
+  "Files.Api.Changed": { "en": "\"{0}\" was changed meanwhile ({1}, version {2}).", "de": "„{0}“ wurde inzwischen geändert ({1}, Version {2})." },
+  "Files.Api.SizeInvalid": { "en": "The size of the file is missing or wrong.", "de": "Die Größe der Datei fehlt oder stimmt nicht." },
+  "Files.Api.UploadMissing": { "en": "This upload does not exist (any more).", "de": "Diesen Upload gibt es nicht (mehr)." },
+  "Files.Api.BadBody": { "en": "The request cannot be read.", "de": "Die Anfrage lässt sich nicht lesen." },
+  "Files.Api.SignIn": { "en": "Please sign in.", "de": "Bitte anmelden." }
+}

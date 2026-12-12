@@ -133,7 +133,7 @@ public static class FileService
     {
         var number = firstVersion ? 1 : (await db.NodeVersions.Where(v => v.NodeId == node.Id).MaxAsync(v => (int?)v.Number, ct) ?? 0) + 1;
         var mime = FileTypes.MimeOf(node.Name);
-        var version = new NodeVersion { NodeId = node.Id, Number = number, BlobId = blob.BlobId, Size = blob.Size, Sha256 = blob.Sha256, MimeType = mime, Source = source, CreateUserId = userId };
+        var version = new NodeVersion { NodeId = node.Id, Number = number, BlobId = blob.BlobId, Size = blob.Size, Sha256 = blob.Sha256, MimeType = mime, Source = source, CreateUserId = userId, Device = Saves.Device, App = Saves.App };
         db.NodeVersions.Add(version);
         await db.SaveChangesAsync(ct);
         await SetCurrentAsync(db, store, userId, node, version, ct);

@@ -124,6 +124,8 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
             e.Property(x => x.MimeType).HasMaxLength(200);
             e.Property(x => x.Source).HasMaxLength(20);
             e.Property(x => x.Comment).HasMaxLength(500);
+            e.Property(x => x.Device).HasMaxLength(100);
+            e.Property(x => x.App).HasMaxLength(32);
         });
 
         b.Entity<NodeShare>(e =>
@@ -157,6 +159,7 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
             e.ToTable("NodeVisit");
             e.HasIndex(x => new { x.UserId, x.NodeId }).IsUnique();
             e.HasIndex(x => new { x.UserId, x.VisitDate });
+            e.Property(x => x.App).HasMaxLength(32);
             e.HasOne(x => x.Node).WithMany().HasForeignKey(x => x.NodeId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -200,6 +203,9 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
             e.ToTable("UploadSession");
             e.HasIndex(x => x.Token).IsUnique();
             e.Property(x => x.RelativePath).HasMaxLength(1000);
+            e.Property(x => x.IfMatch).HasMaxLength(100);
+            e.Property(x => x.Device).HasMaxLength(100);
+            e.Property(x => x.App).HasMaxLength(32);
         });
     }
 

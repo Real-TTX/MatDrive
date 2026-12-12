@@ -181,6 +181,12 @@ public sealed class NodeVersion : Entity
     public string Source { get; set; } = "upload";
 
     public string? Comment { get; set; }
+
+    /// <summary>The device that saved it ("ANNA-PC"), when an app saved it through the API for apps; null in the browser, WebDAV and the office editor.</summary>
+    public string? Device { get; set; }
+
+    /// <summary>The app that saved it (<c>write</c>, <c>drive</c>), with <see cref="Device"/>.</summary>
+    public string? App { get; set; }
 }
 
 /// <summary>A file or folder shared with a person (the access holds for everything below a folder).</summary>
@@ -245,6 +251,9 @@ public sealed class NodeVisit : Entity
     public long UserId { get; set; }
 
     public DateTime VisitDate { get; set; }
+
+    /// <summary>The app that opened or saved it last (<c>write</c>); null in the browser.</summary>
+    public string? App { get; set; }
 }
 
 /// <summary>What happened in the drives: uploaded, renamed, moved, shared … (the activity of a file and the log of the administration).</summary>
@@ -363,6 +372,20 @@ public sealed class UploadSession : Entity
     public long Received { get; set; }
 
     public DateTime ExpiresDate { get; set; }
+
+    /// <summary>A new version of this file (the API for apps), instead of a new file below <see cref="ParentId"/>.</summary>
+    public long? NodeId { get; set; }
+
+    /// <summary>The version a new version is based on (the ETag the file was opened with, or *), checked again when the last piece arrived.</summary>
+    public string? IfMatch { get; set; }
+
+    /// <summary>A new file whose name is taken: 0 = what the explorer does (a new version of the file of that name), 1 = refuse (409), 2 = a free name.</summary>
+    public int OnConflict { get; set; }
+
+    /// <summary>The device and the app the upload comes from (for the version it makes).</summary>
+    public string? Device { get; set; }
+
+    public string? App { get; set; }
 }
 
 

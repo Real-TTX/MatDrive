@@ -151,7 +151,7 @@ public sealed class BlobStore
         return count;
     }
 
-    private static void TryDelete(string path)
+    internal static void TryDelete(string path)
     {
         try
         {

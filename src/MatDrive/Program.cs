@@ -235,6 +235,7 @@ app.MapGet("/health", async (AppDbContext db) => await db.Database.CanConnectAsy
 app.MapGet("/Admin/Integrations", () => Results.LocalRedirect("/Admin/Connections", permanent: true)).AllowAnonymous();
 app.MapMatDriveWeb();
 app.MapMatDriveWebDav();
+app.MapStandaloneAppApi();
 app.MapMatPlatform();
 app.MapRazorPages();
 

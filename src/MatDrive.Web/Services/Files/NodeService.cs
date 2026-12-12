@@ -691,9 +691,10 @@ public static class NodeService
     public static async Task VisitAsync(MatDriveDb db, long userId, long nodeId, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
-        if (await db.NodeVisits.Where(v => v.UserId == userId && v.NodeId == nodeId).ExecuteUpdateAsync(s => s.SetProperty(v => v.VisitDate, now), ct) == 0)
+        var app = Saves.App;
+        if (await db.NodeVisits.Where(v => v.UserId == userId && v.NodeId == nodeId).ExecuteUpdateAsync(s => s.SetProperty(v => v.VisitDate, now).SetProperty(v => v.App, app), ct) == 0)
         {
-            db.NodeVisits.Add(new NodeVisit { UserId = userId, NodeId = nodeId, VisitDate = now });
+            db.NodeVisits.Add(new NodeVisit { UserId = userId, NodeId = nodeId, VisitDate = now, App = app });
             try
             {
                 await db.SaveChangesAsync(ct);

@@ -29,6 +29,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="MatDrive.Tests" />
     <EmbeddedResource Include="Resources\Texts\*.json" />
+    <!-- the texts are embedded resources, never files of the published app (the product and the shell both have an Account.json) -->
+    <Content Remove="Resources\Texts\*.json" />
+    <None Remove="Resources\Texts\*.json" />
   </ItemGroup>
 
 </Project>

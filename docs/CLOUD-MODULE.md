@@ -1,0 +1,144 @@
+# MatDrive as the core product of MatCloud's Drive module
+
+**State of 2026-12-12.** The owner decided on 12.12.2026 that **MatDrive is the core product of MatCloud's Drive module** (MatDesign
+[`docs/PRODUCT-MODULES.md`](https://github.com/Real-TTX/MatDesign/blob/dev/docs/PRODUCT-MODULES.md), section 7). This file is MatDrive's part of that
+concept: what MatCloud's Drive does and MatDrive does not (and the reverse), how the data maps, how the apps of the devices keep working, how the data of
+today's MatCloud Drive moves, and what is done in MatDrive. It follows the pattern of the MatDo pilot (sections 1, 1a, 2, 3, 6 of PRODUCT-MODULES.md):
+MatDrive builds the product as a Razor class library (`MatDrive.Web`) and, after the owner's go, a thin adapter (`MatDrive.CloudModule`); MatCloud takes
+both as packages by version and never writes a second implementation. **Feature stop**: `MatCloud.Apps.Drive` gets only fixes of faults and security from
+12.12. on; a feature of the Drive goes into MatDrive.
+
+Read on 2026-12-12 from MatCloud `origin/dev` `799a009` (`src/Apps/MatCloud.Apps.Drive`, its tests `DriveTests`, `DriveApiTests`, `DriveUnitTests`,
+`MatCloud.Contract/Drive`, `docs/ARCHITECTURE.md`, `MatCloud.Modules` 1.1) and MatDrive `origin/dev` `4f93f59`.
+
+## 1. The two drives side by side
+
+| | MatCloud's Drive (`MatCloud.Apps.Drive`) | MatDrive |
+| --- | --- | --- |
+| What it is | the files of one MatCloud account: pages `/Drive` (folders, recent, starred, trash, an item, its versions) and the API for the devices `/api/v1/drive` (`DriveContract`) | a drive in the browser like Google Drive: My Drive, shared drives with members, shares and links, versions, trash, stars, recent, search (names and text), WebDAV, storage locations of a NAS, the office editor (MatOffice) |
+| Data | tables `DriveSpace`, `DriveNode`, `DriveNodeVersion`, `DriveBlob`, `DriveStar`, `DriveVisit`, `DriveUpload` + sequence `DriveRevision` in MatCloud's one model (schema `public`) | `Drive`, `DriveMember`, `Node`, `NodeVersion`, `NodeShare`, `ShareLink`, `NodeStar`, `NodeVisit`, `Activity`, `StorageLocation(+Access)`, `UploadSession`, `Person`, `Setting` in the schema `matdrive` (since this change) |
+| Bytes | content-addressed: `/data/drive/blobs/ab/cd/<sha256>`, one file per content for the installation (`DriveBlob`), swept an hour after the last version naming it is gone | one file per version: `<files>/files/ab/cd/<guid>`, deleted with its version |
+| Who reaches what | one account, its own drive only; an administrator has no access | My Drive, shared drives by membership, items by shares and links (`DriveAccess`); an administrator has no access to the files of others |
+| Devices | the device token of app `drive` and its guests `write`, `calc`, `show`, `sync`, `pdf` (the grant, `DriveContract.GuestApps`) | WebDAV with app passwords; since this change also the API for apps (below) |
+| Clients | ThixOffice (ThixWrite, ThixCalc, ThixShow, and ThixMail's drive folders), ThixPdf, ThixShot, ThixSync – each with a copy of `MatCloud.Contract` (Matthix.Apps) | the browser, WebDAV clients, MatOffice |
+
+## 2. What MatCloud's Drive does that MatDrive did not (ported into MatDrive)
+
+Every item is ported into MatDrive, never kept in MatCloud (PRODUCT-MODULES.md section 1a, rule 2). Status of 12.12.: ✓ done on `feature/cloud-module`.
+
+| # | Feature of MatCloud's Drive | MatDrive before | Done in MatDrive |
+| --- | --- | --- | --- |
+| 1 ✓ | **The API for the devices** `/api/v1/drive` (`DriveContract`): lists (folder with sort and folders first, search, recent, starred, trash), one item with its folders, the space, folders, rename, move, copy, trash, restore, delete for good, stars, content with ranges, a new version, a new file, versions with restore, uploads in pieces | none (only WebDAV and the file API of the office editor) | `MatDrive.Web/Api` (`AppApi`, `AppApiEndpoints`) and `Services/Files/AppItems.cs`: the same routes, bodies, JSON names and status codes; the host guards the group (section 4) |
+| 2 ✓ | **ETag = the version**, `If-Match` required for a new version (428), 412 with the current item, `*` overwrites; every save is a version | ETag = SHA-256, If-Match optional, saves of one person within minutes coalesce (WebDAV, office) | the API: ETag `"<version id>"`, the checks of MatCloud, no coalescing; WebDAV and the office keep theirs |
+| 3 ✓ | **Who saved a version**: the device ("ANNA-PC" or "Web") and the app (`write`) on every version, `ModifiedBy` of an item | the person and the kind (`upload`, `webdav`, `office`) | `NodeVersion.Device`, `NodeVersion.App` (migration `AppApi`), set by `Saves` (the device and app of the request) |
+| 4 ✓ | **"Recent" in any app**, with the app that opened or saved it | visits of the browser | `NodeVisit.App`; opening and saving through the API count as visits |
+| 5 ✓ | **Names are refused, never changed** (control characters, `/ \ : * ? " < > \|`, `.`/`..`, a space or dot at the end, Windows' reserved names), unique per folder whatever the case | names cleaned by the forms (`CleanName`), unique whatever the case | `NameRules` for the API; the browser keeps cleaning |
+| 6 ✓ | **409 with the item that has the name** for a new folder, a rename, a move, a new file (`onConflict` fail or rename) | a message, or a free name by itself (move) | `AppItems` checks before it calls the business layer |
+| 7 ✓ | **Copy**: "Copy of …" in the same folder, its own name elsewhere, a number when taken | the same through the explorer | the API uses `CopyToAsync` with the free name |
+| 8 ✓ | **Delete for good only from the trash** (409 otherwise); restore back into the folder, or to the top while it is gone or in the trash, a taken name gets a number | the same in the business layer | the API answers 409 / the item |
+| 9 ✓ | **Uploads in pieces for a new version** (`itemId` + `ifMatch`), `onConflict`, all checks before the first byte, resume (`GET` state), a piece sent twice, If-Match again at the end, cancel | pieces for new files of the explorer (a new version by name) | `UploadSession.NodeId/IfMatch/OnConflict/Device/App`, `AppItems.Start/Append/Finish/CancelUploadAsync` |
+| 10 ✓ | **The space with its parts**: used, quota, the trash, older versions, the largest file, the largest single request, the size of a piece | used and quota | `AppItems.QuotaAsync` (`/api/v1/drive/quota`) |
+| 11 ✓ | **The live list**: `/Drive` shows what a device changed without a click (long poll on the account's revision) | the explorer showed changes after a reload | `NodeService.StateOfAsync` + `GET /live/drive/revision` (long poll) + `watchDrive()` in explorer.js (not while a dialog, a menu, a selection or an upload is open) |
+| 12 ✓ | **Usage of an account and of the installation** (files, bytes of every version, last change) for MatCloud's administration, **erasure** of an account's data | numbers of the installation, the GDPR export and erase in the shell | `DriveHousekeeping.UsageOfAsync/TotalUsageAsync`, `PersonDataService.ExportAsync/EraseAsync` in the product |
+| 13 ✓ | **Housekeeping** callable by the host (trash after its days, broken uploads, unused bytes) | `InstanceService.CleanUpAsync` in the app | `DriveHousekeeping.CleanUpAsync` in the product; MatCloud's `MaintainAsync` will call it |
+
+**Not ported, on purpose** (a decision of the owner where it says so):
+
+- **Content-addressed bytes** (`DriveBlob`: the same content once for the installation). MatDrive keeps one file per version: deleting, thinning old versions
+  ("keep forever"), copying and the quota are per version and simple. The move of MatCloud's data does not need it (hard links, section 5). Recommendation:
+  not now; if wanted later, it is a change of MatDrive's `BlobStore` on its own.
+- **Tombstones and the sequence `DriveRevision`** ("for a sync v2"): no client reads them, the contract has no change feed. The live list uses the state of a
+  drive instead (item 11).
+- **`DriveOpeners`** (the seam "Open with" for web editors): nothing is registered in MatCloud; MatDrive opens office files in its office editor
+  (`office.edit`), which a host may bind.
+- **The switch of the app, the grant to the office apps, the device token, MatCloud's limits by variables** (`MATCLOUD_DRIVE_QUOTA_GB`, `MATCLOUD_DRIVE_MAX_FILE_MB`):
+  the host's. The adapter sets `GuestApps = write, calc, show, sync, pdf`, maps the API with `IDeviceRoutes.ForApp(routes, "drive", guests: true)` and writes the
+  limits into `matdrive.Setting` (default quota, largest file) and `VersionDays = 0` (MatCloud keeps every version).
+
+## 3. What MatDrive does that MatCloud's Drive does not (MatCloud gets it with the module)
+
+Shared drives with members (Viewer/Editor/Manager), shares with people, links (password, expiry, upload into a folder), the activity of an item and the log of
+the administration, the text editor, zip/unzip, search in the text of text files, folder colours and descriptions, versions to keep and the thinning of old
+ones, the person's quota and a quota fixed by the host, mail about shares (through `IDriveMail`), WebDAV, storage locations of a NAS, the office editor. In
+MatCloud a part is the host's choice: storage locations (`DriveOptions.Locations`), WebDAV (`MapMatDriveWebDav` with an `IDavSignIn`), mail and the office
+editor (`IDriveMail`, `IOfficeBindings`) are off unless the adapter offers them. Recommendation for the first version of the module: shared drives, shares,
+links, activity, versions, editor and search on (they cost nothing); storage locations, WebDAV and the office editor off until the owner decides.
+
+## 4. The contract of the devices
+
+**Recommended (and done): MatDrive's module answers MatCloud's `DriveContract` under `/api/v1/drive/…`, the apps stay as they are.**
+
+- `MatDrive.Web` maps the routes of the contract with its own types (`MatDrive.Api.AppApi`, `AppItem` …: the product references nothing of MatCloud); the
+  JSON names, the enums by name, the limits and the status codes are the contract's, and `AppApiContractTests` holds them against the contract of 12.12.
+- The host guards the group and names the actor: MatCloud's adapter with `IDeviceRoutes.ForApp(routes, "drive", guests: true)` and `ActorOf(http)` →
+  `DriveActor(account, …, Channel: Device, DeviceName, App)`; the standalone MatDrive with HTTP Basic and an app password (`X-Device-Name`, `X-App`), so an app
+  can open a standalone MatDrive too.
+- **Why not move the apps to an API of MatDrive's own** (as MatDo's apps move to MatDo's app API): MatDo had an app API before and the general sync of `do`
+  cannot hold teams; MatDrive had none, and `DriveContract` is a tested API of items with ids and ETags that four repositories (ThixOffice with ThixWrite,
+  ThixCalc, ThixShow and ThixMail, ThixPdf, ThixShot, ThixSync) speak through a copy of `MatCloud.Contract`. Moving them costs four releases and buys nothing.
+- **Ids and ETags stay** (section 5): the move keeps every item's id and every version's id, so an app keeps its open documents, its ETags and its places.
+- **Later, in the same contract**: shared drives and items shared with the person (a `driveId` on the lists, `GET …/drives`) are additions with a new minor of
+  the contract; a client without them sees My Drive as today.
+- **Finding out**: nothing to find out – the routes are the same before and after the switch.
+
+## 5. Moving the data of today's MatCloud Drive
+
+At the first start of a MatCloud with the module (step 4 of PRODUCT-MODULES.md), once, per account, as MatDo's import (section 5 there). The product side is a
+service of `MatDrive.Web` that takes rows (it knows no table of MatCloud); the adapter reads MatCloud's tables and hands them over. **Not built yet** (it
+belongs to step 4, after the go); this is the plan.
+
+- **Where the bytes go: nowhere.** MatCloud gives the module the folder `IModuleFiles.DirectoryOf("drive")` = `<data>/drive`, exactly where MatCloud's Drive
+  keeps its bytes today (`<data>/drive/blobs/ab/cd/<sha256>`). `DriveOptions.FilesDirectory = <data>/drive`: MatDrive's versions lie in `<data>/drive/files/…`,
+  its temporary files in `<data>/drive/temp` (the same folder MatCloud's Drive uses; the two never run together). Every imported version gets a **hard link**
+  `<data>/drive/files/ab/cd/<new guid>` → `<data>/drive/blobs/ab/cd/<sha256>`: no byte is copied, a content shared by several versions stays one inode, deleting
+  a version in MatDrive removes only its link, and MatCloud's housekeeping removes the old names after 90 days (the bytes stay as long as MatDrive's link does).
+  Backups (tar, restic) keep hard links.
+- **What becomes what** (tombstones are not moved; `UpdateState` 0 stays behind):
+
+  | MatCloud | MatDrive |
+  | --- | --- |
+  | `DriveSpace` (Personal, `OwnerUserId`, `QuotaBytes`) | `Drive` (Personal, `OwnerId` = the account, name "My Drive"); `QuotaBytes` → `Person.QuotaBytes` |
+  | the account | `Person` (id = account id, name, sign-in name as `Email`, administrator, active) |
+  | `DriveNode` | `Node` with **the same `Id`**: `ParentId`, `Kind` (1/2 the same), `Name`, `Path` (the same ids, so the same text), `Size`, `ContentType` → `MimeType`, `CurrentVersionId` (the same id), `OwnerId` = the account, `ModifiedDate`, `TrashedDate`, `InTrash`, `TrashedById` = the account, `TextContent` read from the first bytes of text files; `NameKey`, `Category`, `Revision`, `ModifiedBy` (→ the version's `Device`) are dropped |
+  | `DriveNodeVersion` | `NodeVersion` with **the same `Id`** (so the ETags stay): `Number`, `Sha256`, `Size`, `ContentType` → `MimeType`, `Source` (device) → `Device`, `App` → `App`, `Source` = `app` (or `upload` when it was "Web"), `BlobId` = a new guid (the hard link) |
+  | `DriveStar`, `DriveVisit` (+`App`) | `NodeStar`, `NodeVisit` (+`App`) |
+  | `DriveUpload` | not moved (an app starts a broken upload again; they live 24 hours) |
+  | `DriveBlob` | not needed |
+
+- **Ids**: the import inserts with the old ids into the empty tables of `matdrive` and then moves the identity sequences of `Node` and `NodeVersion` past the
+  highest id (`setval`). It runs before the module serves its first request.
+- **Once and safely**: per account in one transaction, a row in a table of the import (account, when, counts) makes it run once; a failed account is logged and
+  tried again at the next start. `Drive.UsedBytes` is counted again afterwards (`DriveService.RecountAsync`).
+- **Before the rollout**: the import against a copy of server1's database on a throwaway PostgreSQL on ve-docker-2, the counts compared with MatCloud's tables;
+  a backup of server1 first, as always. The old tables stay read only for 90 days, then MatCloud's step 6 drops them.
+
+## 6. The split of MatDrive (done on `feature/cloud-module`)
+
+| Layer | Project | Knows |
+| --- | --- | --- |
+| Product | `src/MatDrive.Web` (Razor class library, namespaces `MatDrive.*`) | EF Core, ASP.NET Core, its seam; never MatCloud, never MatPlatform, never the shell (`MoveToMatdriveTests`) |
+| Shell | `src/MatDrive` (the deployable) | the product as a project: accounts, sessions, sign-in (+ MatIdentity), app passwords, administration of people and the system, MatPlatform, the layout, the PWA |
+| Adapter | `src/MatDrive.CloudModule` | after the owner's go: `DriveModule : ICloudModule` on `MatCloud.Modules` |
+
+- **The seam** (`Hosting/`): `IDriveHost` (scoped: `Actor` as `DriveActor` – person, name, address, administrator, channel browser/device/WebDAV, device name,
+  app, language, zone –, `Layout`, `PlainLayout`, `ConnectionString`, `PublicUrlAsync`, `AppsUrlAsync`, `PeopleAsync(ids)`, `FindPersonAsync(text)`),
+  `IDriveMail`, `IOfficeBindings`, `IDavSignIn`, `DriveOptions` (`Prefix`, `FilesDirectory`, `DataDirectory`, `StorageRoot`, `Locations`), `MatDriveWeb`
+  (`AddMatDriveWeb`, `MigrateMatDriveAsync`, `MapMatDriveWeb`, `MapMatDriveWebDav`, `PrefixPages`, `PageNames`), `Api/AppApiEndpoints.MapDriveAppApi`, the
+  partials `_MatDriveHead`, `_MatDriveShell`, `_MatDriveMenu`.
+- **Data**: `MatDriveDb` in the schema `matdrive` with its own history; `Person` (id = the host's account) and `Setting` are the product's; the keys of drives,
+  members, shares and access to locations point to `Person`. The shell's migration `MoveToMatdrive` moves an installation once (the result is exactly the
+  product's `Initial`, a test compares the schemas; data there and back). The shell pins its history to `public`: the database user is called `matdrive`, and
+  PostgreSQL's search path (`"$user", public`) would otherwise find the product's history first. **A host whose database user is named like a product's schema
+  meets the same** (MatDo: user `matdo`, schema `matdo`).
+- **Paths**: pages link `@Where.Prefix/…`, page models `At(…)`, scripts `addr()` (util.js; `request()` uses it), WebDAV below the base path; MatCloud will set
+  `Prefix = "Drive"` (`/Drive/drive/folder/12`) or another base, and redirect the old addresses of `/Drive` in the adapter.
+- **Texts**: the product's catalog is its own (`TextCatalogTests`: every key of MatDrive.Web is in a file of MatDrive.Web); a host adds its texts with
+  `TextCatalog.AddAssembly`.
+
+## 7. Open, for the owner and for step 3/4
+
+- **Go for the adapter** `MatDrive.CloudModule` and the packages `MatDrive.Web` + `MatDrive.CloudModule` (one version, tag `MatDrive.Module/v<x>`), then MatCloud's
+  side (take the module, the import of section 5, redirects of `/Drive`, the module's menu).
+- **Which parts of MatDrive MatCloud offers first** (section 3; recommended: all but storage locations, WebDAV and the office editor).
+- **Content-addressed bytes** (section 2): recommended not now.
+- **How a share finds a person in MatCloud**: by the exact sign-in name (as MatDo's teams) until MatCloud keeps an e-mail per account.

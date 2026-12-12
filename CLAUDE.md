@@ -13,8 +13,14 @@ of the Mat family on **MatPlatform 2.5** (the Mat app model, MatDesign `docs/APP
 **MatIdentity**) and `mail.smtp` (mail through **MatSMTP**), all optional; a broker (**Mattiverse**) makes the bindings and passes them as environment variables,
 without it an administrator enters `office.edit` by hand in *Administration → Connections* (`<mat-connections />`); it **contributes** the launcher Drive and two
 admin widgets to a shell. It names one **quota** per person, `storage` (the space of My Drive): MatIdentity may set it (claim `mat_quotas`); the sign-in keeps it on the account
-(`User.IdentityQuotaSet` / `IdentityQuotaBytes`), `DriveService.UsageAsync` counts it before the person's own quota and the default, the person's page shows it as fixed, and
+(the product's `Person.FixedQuotaSet` / `FixedQuotaBytes`, written by the shell's sign-in), `DriveService.UsageAsync` counts it before the person's own quota and the default, the person's page shows it as fixed, and
 `GET /api/quotas/{subject}` answers what is used. No code knows another app beyond the capability, and MatDrive works without any of the variables.
+
+**Product and shell** (MatDesign `docs/PRODUCT-MODULES.md`, [docs/CLOUD-MODULE.md](docs/CLOUD-MODULE.md)): MatDrive is the core product of MatCloud's Drive module. The product is the
+Razor class library **`src/MatDrive.Web`** (data in the schema `matdrive`, the business layer, the pages, the API for apps, texts, scripts and styles); **`src/MatDrive`** is
+its standalone shell (accounts, sessions, sign-in, app passwords, administration of people and the system, MatPlatform, the layout, the PWA). The product knows its
+host only through its seam (`Hosting/IDriveHost` …) and never references MatCloud, MatPlatform or the shell (a test checks). Feature stop for MatCloud's
+`MatCloud.Apps.Drive`: a feature of the Drive goes into MatDrive.Web.
 
 Stack: ASP.NET Core on **.NET 10**, C#, **Razor Pages**, EF Core + **PostgreSQL** (metadata), the bytes of the files in the data volume (`/data/files`, `BlobStore`),
 the **MatUi** toolkit of the sister project MatDesign (`wwwroot/matui`, 0.13.0, copied: never edit by hand), plain JavaScript ES modules without a build
@@ -32,9 +38,12 @@ English and German (catalog in `Resources/Texts/*.json`). Accent: violet `#8e24a
   `matdrive-loctest`: SFTP 47222 `/upload`, SMB 47445 share `public`, FTP 47021, WebDAV 47080, `tester`/`Secret123`; or `host=…;sftp=…;smb=…;ftp=…;webdav=…;user=…;password=…`).
 - **Run / test the app: always rebuild the container** (`./scripts/redeploy.ps1`, `-Clean` for empty volumes). CSS, JS and cshtml are baked into the image.
 - **Test account (always):** `admin@example.com` / `Start12345` – the first account of a fresh stack (it becomes the administrator).
-- **Real tests are end to end in a browser** (Playwright with the installed Edge, `channel: 'msedge'`): upload (also drag & drop and a folder), preview, move, share, link,
+- **Real tests are end to end in a browser** (Playwright with its own headless shell – never Edge or Chrome on the owner's PC): upload (also drag & drop and a folder), preview, move, share, link,
   trash, versions, a phone (390 px), dark mode; WebDAV with a client (curl / the Windows Explorer); MatOffice with the local MatOffice stack (port 4820).
-- **Migrations:** `dotnet ef migrations add <Name> -p src/MatDrive -o Data/Migrations` (local tool in `dotnet-tools.json`; a design-time factory exists). Applied at start-up.
+- **Migrations:** the product: `dotnet ef migrations add <Name> -p src/MatDrive.Web -s src/MatDrive.Web --context MatDriveDb -o Data/Migrations` (schema `matdrive`, history
+  `matdrive.__EFMigrationsHistory`; both hosts run them); the shell: `dotnet ef migrations add <Name> -p src/MatDrive -s src/MatDrive --context AppDbContext -o Data/Migrations`
+  (history pinned to `public`: the database user is called `matdrive`, so the search path finds the product's schema first). At start-up the shell migrates first (its
+  `MoveToMatdrive` moved the product's tables once), then the product (`MigrateMatDriveAsync`). Local tool in `dotnet-tools.json`, design-time factories exist.
 - **Updating MatUi:** take the release of MatDesign (`origin/main`): the CSS is the parts of `src/MatUi/wwwroot/css` joined in the order of the first line of `matui.css`;
   `matui.js`, `matui.boot.js`, `matui-icons.svg` as they are.
 - Write files with the editor tools, not with shell heredocs that contain apostrophes or backslashes.
@@ -42,6 +51,24 @@ English and German (catalog in `Resources/Texts/*.json`). Accent: violet `#8e24a
 ## Map
 
 ```
+src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDrive.*; served assets at _content/MatDrive.Web):
+  Hosting/                   the seam: IDriveHost (DriveActor, layout, plain layout, connection, public address, address for other apps, people by id, one person
+                             by what was typed), IDriveMail, IOfficeBindings, DriveOptions (base path Prefix, FilesDirectory, DataDirectory, StorageRoot, Locations),
+                             CurrentPerson, MatDriveWeb (AddMatDriveWeb, MigrateMatDriveAsync, MapMatDriveWeb, MapMatDriveWebDav, PrefixPages, PageNames), DriveAssets
+  Api/                       the API for apps /api/v1/drive (MatCloud's DriveContract on the wire): AppApiContract (types), AppApiEndpoints (MapDriveAppApi on a
+                             group the host guards)
+  Data/                      Entities.cs (Person, DriveSetting, Drive, DriveMember, Node, NodeVersion (+Device, App), NodeShare, ShareLink, NodeStar, NodeVisit (+App),
+                             Activity, StorageLocation(+Access), UploadSession), MatDriveDb.cs (schema matdrive), Migrations/ (Initial, AppApi …)
+  Services/Files/ … Office/ Locations/ WebDav/ (as below), PeopleService (people copied from the host), PersonDataService (GDPR part), DriveSettings,
+                             Files/AppItems (business layer of the API for apps), NameRules, Saves (device + app of a save), DriveHousekeeping (clean-up, numbers, usage)
+  Pages/                     Drive/, Drives/, Public/, Locations/, Office/, Admin/Locations, Admin/Activity, Shared/_Drive* partials, _MatDriveHead, _MatDriveShell
+                             (#md-shell data-matdrive-base, menu New, texts, drive.js), _MatDriveMenu; _ViewStart takes IDriveHost.Layout
+  wwwroot/js|css             the scripts (util.js addr()/base(): no fixed addresses) and styles of the product
+src/MatDrive                 THE STANDALONE SHELL (deployable): Hosting/StandaloneDriveHost (IDriveHost, ShellOfficeBindings, StandaloneDavSignIn),
+                             Hosting/StandaloneAppApi (the API for apps behind HTTP Basic + app password, X-Device-Name, X-App), AppDbContext (User, UserSession,
+                             AppPassword, SystemSetting; migration MoveToMatdrive), accounts, administration, MatPlatform, the layout
+
+(older map, the folders as they were before the split – the product's folders now live in src/MatDrive.Web)
 src/MatDrive
   Program.cs                 composition root: services, cookie auth (+ MatIdentity), antiforgery header, razor conventions, rate limit, static files, endpoints
   Infrastructure.cs          HealthCheck (--healthcheck), Database.MigrateWithRetry (+ MoveOldOfficeSettings: the old Integrations settings become the binding by hand, once),
@@ -129,7 +156,9 @@ dot/cross in the menu, the list, the platform health `locations` and the action 
 an item and a shared drive have **tabs**. The explorer is the special UI of the app (like a file manager), built on the toolkit. Icons via `Ui.Icon` (toolkit sprite + `wwwroot/img/app-icons.svg`).
 Every `td` has `data-label`. The version at the foot of the menu links to `/About`. The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLOR-12).
 
-**Code**: Microsoft C# guidelines, file-scoped namespaces, `.editorconfig`. The business layer is static classes taking the `AppDbContext` and the actor. No database queries in page
+**Code**: Microsoft C# guidelines, file-scoped namespaces, `.editorconfig`. The business layer is static classes taking the product's `MatDriveDb` and the actor (pages and
+endpoints of the product get the person from `IDriveHost`/`CurrentPerson`, never from the shell). Links of the product go below `DriveOptions.Prefix` (`@Where.Prefix/…`,
+`At(…)`, `addr()` in scripts); its texts are in its own catalog files. No database queries in page
 models or views beyond calling the business layer. English identifiers and comments, UI texts only in the catalog.
 
 **Compose files**: no environment variables to set, no placeholders; a stack (`name:`) per file; `docker-compose.yml` (release), `.dev.yml` (nightly + pgAdmin), `.local.yml`

@@ -706,6 +706,26 @@ public static class NodeService
         }
     }
 
+    // ---- the state of a drive (the live list) -----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A mark of the state of a drive: how many items it has (the trash included) and when one changed last. Every change of the business layer – a new item, a
+    /// rename, a move, the trash, a new version, a delete for good – changes it; the explorer waits for another one (<c>/live/drive/revision</c>) and then shows the
+    /// folder again, so what a device or another person changed appears without a click. Null when the person may not see the drive.
+    /// </summary>
+    public static async Task<string?> StateOfAsync(MatDriveDb db, long userId, long driveId, CancellationToken ct = default)
+    {
+        if (await DriveAccess.FindDriveAsync(db, userId, driveId, ct: ct) is null)
+        {
+            return null;
+        }
+
+        var nodes = db.Nodes.IgnoreQueryFilters().Where(n => n.DriveId == driveId);
+        var count = await nodes.CountAsync(ct);
+        var last = await nodes.MaxAsync(n => (DateTime?)n.UpdateDate, ct);
+        return count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + (last?.Ticks ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     // ---- names ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>A name that is allowed on the file systems people use (no / \ : * ? " &lt; &gt; |, no control characters, not . or .., no space at the end); null when nothing is left.</summary>

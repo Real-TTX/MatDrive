@@ -173,6 +173,35 @@ public static class FileEndpoints
             return page is null ? Results.NotFound() : Results.Json(page.Items.Select(n => new { n.Id, n.Name, n.Colour }), Json);
         });
 
+        // the live list: waits until the state of the drive is another than the page shows (at most the asked seconds, 1 to 60, default 25), then answers it
+        live.MapGet("/revision", async (long driveId, string? since, int? timeout, HttpContext http, MatDriveDb db, CurrentPerson me) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var until = DateTime.UtcNow.AddSeconds(Math.Clamp(timeout ?? 25, 1, 60));
+            try
+            {
+                while (true)
+                {
+                    var state = await NodeService.StateOfAsync(db, me.RequiredId, driveId, http.RequestAborted);
+                    if (state is null)
+                    {
+                        return Results.NotFound();
+                    }
+
+                    if (state != since || DateTime.UtcNow >= until)
+                    {
+                        return Results.Json(new { latest = state }, Json);
+                    }
+
+                    await Task.Delay(TimeSpan.FromMilliseconds(1500), http.RequestAborted);
+                }
+            }
+            catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Empty;
+            }
+        });
+
         live.MapGet("/drives", async (HttpContext http, MatDriveDb db, CurrentPerson me) =>
         {
             var mine = await DriveService.MyDriveAsync(db, me.RequiredId, http.RequestAborted);

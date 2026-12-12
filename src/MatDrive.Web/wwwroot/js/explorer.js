@@ -24,6 +24,7 @@ if (root) {
   wireBulk();
   wireDrop();
   wireKeys();
+  watchDrive();
   const wanted = new URLSearchParams(location.search).get('new');
   if (wanted) {
     history.replaceState(null, '', location.pathname);
@@ -36,6 +37,36 @@ if (root) {
 function flash(message, tone = 'success') {
   try { sessionStorage.setItem('md.flash', JSON.stringify({ message, tone })); } catch { /* private mode */ }
 }
+
+/** The live list: waits for another state of the drive (a device, another person or another tab changed something) and shows the folder again – not while the
+ *  person is busy here (a dialog, a menu, a selection, an upload, a field with text), then a little later. */
+async function watchDrive() {
+  let since = null;
+  let wait = 1000;
+  while (true) {
+    try {
+      const r = await request('GET', addr(`/live/drive/revision?driveId=${ctx.drive}&timeout=${since ? 25 : 1}${since ? '&since=' + encodeURIComponent(since) : ''}`));
+      wait = 1000;
+      if (since && r.latest !== since) {
+        if (busyHere()) { await pause(4000); continue; }
+        location.reload();
+        return;
+      }
+      since = r.latest;
+    } catch (e) {
+      if (e.status === 404) return;
+      await pause(wait);
+      wait = Math.min(wait * 2, 60000);
+    }
+  }
+}
+
+function busyHere() {
+  return !!document.querySelector('dialog[open], .mat-menu:not([hidden]), .md-uploads, #md-explorer input[type=checkbox]:checked')
+    || (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.value);
+}
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function flashAfterReload() {
   try {

@@ -156,6 +156,21 @@ own password; an account that signs in through MatIdentity needs an app password
 The rights of the drive apply (a viewer can read but not write), and so do the quota, the versions (saves within two minutes count as one) and the trash.
 Locks are kept in memory: one instance of MatDrive, and a restart forgets them.
 
+## The API for apps
+
+Apps on a device (the office apps, sync tools) reach the files of *My Drive* at `https://<your address>/api/v1/drive/…`: list, search, recent, starred,
+trash, open (ranges), save a new version only on the version it is based on (`ETag` / `If-Match`, 412 when somebody saved in between), upload large files
+in resumable pieces, versions, the space. It is the same API as the Drive of MatCloud (`DriveContract`), so an app speaks to both. Sign in like WebDAV:
+HTTP Basic with the e-mail address and an app password; `X-Device-Name` and `X-App` name the device and the app a version is saved from. See
+[docs/CLOUD-MODULE.md](docs/CLOUD-MODULE.md).
+
+## MatDrive in MatCloud
+
+MatDrive is the core product of MatCloud's Drive module (MatDesign `docs/PRODUCT-MODULES.md`): the product is the Razor class library
+`src/MatDrive.Web` (data in the schema `matdrive`, its business layer, pages, the API for apps, texts and scripts), hosted by this app (`src/MatDrive`, the
+standalone shell: accounts, sign-in, administration, MatPlatform) and – after the adapter is built – by MatCloud. What MatCloud's Drive did and MatDrive now
+does, the contract of the devices and the move of MatCloud's data: [docs/CLOUD-MODULE.md](docs/CLOUD-MODULE.md).
+
 ## Mat platform
 
 `MATDRIVE_ADMIN_PASSWORD`: a headless install. While there is no user, the administrator `admin@matdrive.local` is created with this password at the start (at least 10 characters), so the registration is closed from the start. Mattiverse sets a generated value. Empty = as before: the first account that registers is the administrator.

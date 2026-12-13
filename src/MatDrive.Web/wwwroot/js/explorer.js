@@ -100,7 +100,7 @@ function rowOf(node) { return node.closest('[data-node]'); }
 function itemOf(row) {
   return {
     id: Number(row.dataset.node), kind: row.dataset.kind, name: row.dataset.name, category: row.dataset.category, preview: row.dataset.preview,
-    office: row.dataset.office === '1', officeDefault: row.dataset.officeDefault === '1', starred: row.dataset.starred === '1', text: row.dataset.text === '1', row,
+    office: row.dataset.office === '1', officeDefault: row.dataset.officeDefault === '1', opener: row.dataset.opener || null, openerDefault: row.dataset.openerDefault === '1', starred: row.dataset.starred === '1', text: row.dataset.text === '1', row,
   };
 }
 
@@ -374,8 +374,9 @@ function wireRows() {
   });
 }
 
-/** Opens a file the way it is best shown: MatOffice for office files, else the preview (text, CSV … offer "Open with MatOffice" there). */
+/** Opens a file the way it is best shown: in the host's app for it (MatCloud: the office module), MatOffice for office files, else the preview. */
 function openFile(item) {
+  if (item.openerDefault) { location.assign(addr('/drive/open/') + item.id); return; }
   if (item.officeDefault) { window.open(addr('/office/open/') + item.id, '_blank', 'noopener'); return; }
   preview(item);
 }
@@ -403,6 +404,7 @@ function rowMenu(item, anchor, x, y) {
     ['trash', t('Drive.DeleteForever'), () => bulk('delete', [item.id]), true],
   ] : [
     item.kind === 'folder' ? ['folder-open', t('Drive.Open'), () => location.assign(addr('/drive/folder/') + item.id)] : ['eye', t('Drive.Preview'), () => preview(item)],
+    item.opener ? ['external', t('Drive.OpenIn', item.opener), () => location.assign(addr('/drive/open/') + item.id)] : null,
     item.office ? ['external', t('Drive.OpenInOffice'), () => window.open(addr('/office/open/') + item.id, '_blank', 'noopener')] : null,
     item.text ? ['edit', t('Drive.EditText'), () => location.assign(addr('/drive/edit/') + item.id)] : null,
     ['download', t('Drive.Download'), () => download([item.id], item)],
@@ -613,6 +615,7 @@ async function preview(item) {
     next.hidden = index >= all.length - 1;
     // replaceChildren turns null into the text "null": only the buttons that apply go in
     tools.replaceChildren(...[
+      it.opener ? el('a', { class: 'mat-btn mat-btn--primary mat-btn--sm', href: addr('/drive/open/') + it.id }, icon('external'), el('span', { text: t('Drive.OpenIn', it.opener) })) : null,
       it.office ? el('a', { class: 'mat-btn mat-btn--primary mat-btn--sm', href: addr('/office/open/') + it.id, target: '_blank', rel: 'noopener' }, icon('external'), el('span', { text: t('Drive.OpenInOffice') })) : null,
       it.text ? el('a', { class: 'mat-btn mat-btn--secondary mat-btn--sm', href: addr('/drive/edit/') + it.id }, icon('edit'), el('span', { text: t('Drive.EditText') })) : null,
       el('a', { class: 'mat-btn mat-btn--secondary mat-btn--icon mat-btn--sm', href: addr(`/files/${it.id}/content?download=true`), 'aria-label': t('Drive.Download'), 'data-tip': t('Drive.Download') }, icon('download')),
@@ -633,10 +636,11 @@ async function preview(item) {
       }
       default:
         stage.append(el('div', { class: 'md-preview__none' }, el('span', { class: 'md-ficon md-ficon--' + it.category }, icon('file', 'md-preview__big')),
-          el('p', { text: t(it.office ? 'Drive.Preview.Office' : 'Drive.Preview.None') }),
+          el('p', { text: it.opener ? t('Drive.Preview.OpenIn', it.opener) : t(it.office ? 'Drive.Preview.Office' : 'Drive.Preview.None') }),
           el('div', { class: 'mat-btn-row mat-btn-row--plain' },
+            it.opener ? el('a', { class: 'mat-btn mat-btn--primary', href: addr('/drive/open/') + it.id }, icon('external'), el('span', { text: t('Drive.OpenIn', it.opener) })) : null,
             it.office ? el('a', { class: 'mat-btn mat-btn--primary', href: addr('/office/open/') + it.id, target: '_blank', rel: 'noopener' }, icon('external'), el('span', { text: t('Drive.OpenInOffice') })) : null,
-            el('a', { class: 'mat-btn ' + (it.office ? 'mat-btn--secondary' : 'mat-btn--primary'), href: addr(`/files/${it.id}/content?download=true`) }, icon('download'), el('span', { text: t('Drive.Download') })))));
+            el('a', { class: 'mat-btn ' + (it.office || it.opener ? 'mat-btn--secondary' : 'mat-btn--primary'), href: addr(`/files/${it.id}/content?download=true`) }, icon('download'), el('span', { text: t('Drive.Download') })))));
     }
   };
 

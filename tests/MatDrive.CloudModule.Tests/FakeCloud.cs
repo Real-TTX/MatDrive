@@ -18,9 +18,31 @@ using Npgsql;
 namespace MatDrive.CloudModule.Tests;
 
 /// <summary>MatCloud's host services as the contract describes them, in memory: the accounts, the app switch, the shell, the database, the files, the device routes.</summary>
-public sealed class FakeCloud(string connectionString, string dataDirectory) : ICloudAccounts, ICloudAppSwitch, IModuleShell, IModuleDatabase, IModuleFiles, IDeviceRoutes
+public sealed class FakeCloud(string connectionString, string dataDirectory) : ICloudAccounts, ICloudAppSwitch, IModuleShell, IModuleDatabase, IModuleFiles, IDeviceRoutes, ICloudFiles
 {
     public Actor? Current { get; set; }
+
+    /// <summary>The file handlers of the other modules (MatCloud.Modules 1.3): the office module's Texte for a Word file by default.</summary>
+    public List<FileHandler> Handlers { get; } = [new("office.text", "Texte", ["docx"], FileAction.View, "/Office/Open", Icon: "file-doc", Rank: 10)];
+
+    public Task<IReadOnlyList<FileHandler>> HandlersForAsync(string fileName, FileAction action = FileAction.View, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<FileHandler>>([.. Handlers.Where(h => h.Opens(fileName) && h.Can(action)).OrderByDescending(h => h.Rank)]);
+
+    public Task<IReadOnlyList<FileHandler>> CreatorsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<FileHandler>>([]);
+
+    /// <summary>MatCloud's address of a file in a handler: here readable, a real host signs it.</summary>
+    public Task<string?> OpenUrlAsync(Actor actor, CloudFileRef file, string fileName, string? handlerId = null, CancellationToken ct = default)
+        => Task.FromResult(Handlers.FirstOrDefault(h => h.Opens(fileName) && (handlerId is null || h.Id == handlerId)) is { } h ? $"{h.OpenPath}?file={file.Source}-{file.Id}-{actor.UserId}" : null);
+
+    public CloudFileRef? Resolve(string? token, Actor actor, string app) => null;
+
+    public Task<CloudFileInfo?> InfoAsync(Actor actor, CloudFileRef file, CancellationToken ct = default) => throw new NotSupportedException("the tests call the module's FileSource");
+
+    public Task<Stream?> OpenReadAsync(Actor actor, CloudFileRef file, CancellationToken ct = default) => throw new NotSupportedException();
+
+    public Task<CloudFileSave> SaveAsync(Actor actor, CloudFileRef file, Stream content, string ifMatch, string app, CancellationToken ct = default) => throw new NotSupportedException();
+
+    public Task<CloudFileSave> CreateAsync(Actor actor, CloudFileRef nextTo, string name, Stream content, string app, CancellationToken ct = default) => throw new NotSupportedException();
 
     public Dictionary<long, CloudAccount> Accounts { get; } = [];
 
@@ -29,6 +51,7 @@ public sealed class FakeCloud(string connectionString, string dataDirectory) : I
     public string ConnectionString { get; } = connectionString;
 
     public string DataDirectory { get; } = dataDirectory;
+
 
     public string Layout => "_Layout";
 
@@ -97,10 +120,11 @@ public sealed class FakeCloud(string connectionString, string dataDirectory) : I
         builder.Services.AddSingleton<IModuleDatabase>(this);
         builder.Services.AddSingleton<IModuleFiles>(this);
         builder.Services.AddSingleton<IDeviceRoutes>(this);
+        builder.Services.AddSingleton<ICloudFiles>(this);
         builder.Services.AddSingleton(this);
         builder.Services.AddAuthentication("fake").AddScheme<AuthenticationSchemeOptions, FakeAuth>("fake", _ => { });
         builder.Services.AddAuthorization();
-        builder.Services.AddRazorPages(o => module.ConfigurePages(o.Conventions));
+        builder.Services.AddRazorPages(o => module.ConfigurePages(o.Conventions)).AddApplicationPart(typeof(MatDrive.Hosting.MatDriveWeb).Assembly).AddApplicationPart(typeof(MatUi.Razor.UiAssets).Assembly);
         module.AddServices(builder.Services);
         var app = builder.Build();
 

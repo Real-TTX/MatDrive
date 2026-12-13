@@ -46,10 +46,15 @@ public sealed class DriveModule : ICloudModule
 
     public IReadOnlyList<Type> DbContexts => [typeof(MatDriveDb)];
 
+    /// <summary>The files of the person's drive for the file handlers of other modules (MatCloud's office module opens a Word file in its editor).</summary>
+    public ICloudFileSource? FileSource(IServiceProvider services)
+        => new DriveFileSource(services.GetRequiredService<MatDriveDb>(), services.GetRequiredService<BlobStore>(), services.GetRequiredService<DriveOptions>());
+
     public void AddServices(IServiceCollection services)
     {
         services.AddHttpContextAccessor();
         services.AddScoped<IDriveHost, CloudDriveHost>();
+        services.AddScoped<IFileOpeners, CloudFileOpeners>();
         services.AddMatDriveWeb(o =>
         {
             o.Prefix = HomePath;

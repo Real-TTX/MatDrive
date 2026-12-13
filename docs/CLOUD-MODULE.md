@@ -49,8 +49,8 @@ Every item is ported into MatDrive, never kept in MatCloud (PRODUCT-MODULES.md s
   not now; if wanted later, it is a change of MatDrive's `BlobStore` on its own.
 - **Tombstones and the sequence `DriveRevision`** ("for a sync v2"): no client reads them, the contract has no change feed. The live list uses the state of a
   drive instead (item 11).
-- **`DriveOpeners`** (the seam "Open with" for web editors): nothing is registered in MatCloud; MatDrive opens office files in its office editor
-  (`office.edit`), which a host may bind.
+- **`DriveOpeners`** (the seam "Open with" for web editors) became MatCloud.Modules 1.3's file handlers (13.12.2026, MatCloud docs/OFFICE-IN-MATCLOUD.md): the Drive is a file source
+  (`DriveModule.FileSource` → `DriveFileSource` over `AppItems`), MatDrive.Web asks the seam `IFileOpeners` (MatCloud: `CloudFileOpeners` over `ICloudFiles`) and opens a file at `/drive/open/{id}`.
 - **The switch of the app, the grant to the office apps, the device token, MatCloud's limits by variables** (`MATCLOUD_DRIVE_QUOTA_GB`, `MATCLOUD_DRIVE_MAX_FILE_MB`):
   the host's. The adapter sets `GuestApps = write, calc, show, sync, pdf`, maps the API with `IDeviceRoutes.ForApp(routes, "drive", guests: true)` and writes the
   limits into `matdrive.Setting` (default quota, largest file) and `VersionDays = 0` (MatCloud keeps every version).
@@ -144,7 +144,7 @@ before, the real host).
   `.github/workflows/module.yml`, tag `MatDrive.Module/v<x>`), the import of section 5, the redirects of `/Drive`, the module's menu. MatCloud's side is a pull
   request (`MatDriveModuleVersion`, `MatCloud.Apps.Drive` retired: its tables stay for the move, its pages and API are gone); merged only after the owner's review.
 - **The grants** stay as they are: `GuestApps` = write, calc, show, sync, pdf (`DriveContract.GuestApps`), `ReadingGuestApps` none. Storage locations and
-  WebDAV are off in MatCloud (`DriveOptions.Locations = false`, no `/dav`); the office editor follows when MatCloud offers `office.edit`.
+  WebDAV are off in MatCloud (`DriveOptions.Locations = false`, no `/dav`); the office editor in MatCloud is the module `office` of MatOffice (file handlers, not `office.edit`).
 - **MatUi's Razor kit** (MatUi 0.18.0, English and German): the forms, lists and tabs of MatDrive.Web and of the shell are MatUi's helpers since
   MatDrive.Module 1.1.0 (no own copies any more, `MatUiKitTests`). A host links `UiAssets.Stylesheets` (MatCloud does); the explorer's table/gallery switch
   is a link of the toolbar (`?show=gallery`, remembered in a cookie per list).

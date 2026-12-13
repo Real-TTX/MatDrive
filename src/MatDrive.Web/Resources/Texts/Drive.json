@@ -40,6 +40,8 @@
   "Drive.OpenNamed": { "en": "Open {0}", "de": "{0} öffnen" },
   "Drive.OpenInOffice": { "en": "Open with MatOffice", "de": "Mit MatOffice öffnen" },
   "Drive.OpenInOfficeNamed": { "en": "Open {0} with MatOffice", "de": "{0} mit MatOffice öffnen" },
+  "Drive.OpenIn": { "en": "Open in {0}", "de": "In {0} öffnen" },
+  "Drive.OpenInNamed": { "en": "Open {1} in {0}", "de": "{1} in {0} öffnen" },
   "Drive.Details": { "en": "Details", "de": "Details" },
   "Drive.Download": { "en": "Download", "de": "Herunterladen" },
   "Drive.Share": { "en": "Share", "de": "Teilen" },

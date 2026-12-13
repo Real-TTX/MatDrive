@@ -13,7 +13,7 @@ namespace MatDrive.Pages.Drive;
 /// trash and the search. One list (table or tiles) with a toolbar above (search in the folder, type, sort, view), selection with actions for many items, and the
 /// actions of the folder below. Uploads, previews, menus and dialogs are drive.js / explorer.js; every change goes through <c>/live/drive</c>.
 /// </summary>
-public sealed class IndexModel(MatDriveDb db, Hosting.IOfficeBindings bindings) : AppPageModel
+public sealed class IndexModel(MatDriveDb db, Hosting.IOfficeBindings bindings, Hosting.IFileOpeners openers) : AppPageModel
 {
     private const int PageSize = 100;
     private static readonly string[] Sorts = ["name", "modified", "size"];
@@ -166,6 +166,13 @@ public sealed class IndexModel(MatDriveDb db, Hosting.IOfficeBindings bindings) 
             NounOne = Text.T("Drive.Item"),
         };
         Pager = new PagerModel { Page = page, PageSize = PageSize, Total = Listing.Total, Url = Toolbar.UrlWithPage };
+
+        // the apps of the host that open the files of this page (MatCloud: the office module), asked once per extension
+        foreach (var ext in Listing.Items.Where(n => !n.IsFolder).Select(n => FileExtension(n.Name)).Distinct(StringComparer.Ordinal))
+        {
+            _openers[ext] = await openers.ForAsync("x" + ext, HttpContext.RequestAborted);
+        }
+
         return Page();
     }
 
@@ -177,4 +184,11 @@ public sealed class IndexModel(MatDriveDb db, Hosting.IOfficeBindings bindings) 
 
     /// <summary>Whether a click opens the file in MatOffice (office formats) instead of the preview (text, CSV … that MatOffice can also open).</summary>
     public bool OpensInOfficeByDefault(NodeRow n) => !n.IsFolder && OfficeService.OpensByDefault(OfficeKinds, n.Name);
+
+    private readonly Dictionary<string, IReadOnlyList<Hosting.FileOpener>> _openers = new(StringComparer.Ordinal);
+
+    /// <summary>The app of the host that opens a file (the first of <see cref="Hosting.IFileOpeners"/>), or null.</summary>
+    public Hosting.FileOpener? OpenerOf(NodeRow n) => !n.IsFolder && _openers.TryGetValue(FileExtension(n.Name), out var list) && list.Count > 0 ? list[0] : null;
+
+    private static string FileExtension(string name) => System.IO.Path.GetExtension(name).ToLowerInvariant();
 }

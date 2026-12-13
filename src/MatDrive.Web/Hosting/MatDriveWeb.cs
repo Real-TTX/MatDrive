@@ -31,6 +31,7 @@ public static class MatDriveWeb
         services.TryAddSingleton<IStringLocalizer<SharedResource>, CatalogLocalizer<SharedResource>>();
         services.TryAddSingleton<IDriveMail, NoMail>();
         services.TryAddScoped<IOfficeBindings, NoOffice>();
+        services.TryAddScoped<IFileOpeners, NoOpeners>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<CurrentPerson>();
         services.AddScoped<MenuService>();

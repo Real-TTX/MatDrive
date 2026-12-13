@@ -15,6 +15,8 @@
   "Js.Drive.Preview.None": { "en": "There is no preview for this file.", "de": "Für diese Datei gibt es keine Vorschau." },
   "Js.Drive.Preview.Office": { "en": "This file opens in MatOffice.", "de": "Diese Datei öffnet sich in MatOffice." },
   "Js.Drive.OpenInOffice": { "en": "Open with MatOffice", "de": "Mit MatOffice öffnen" },
+  "Js.Drive.OpenIn": { "en": "Open in {0}", "de": "In {0} öffnen" },
+  "Js.Drive.Preview.OpenIn": { "en": "This file opens in {0}.", "de": "Diese Datei öffnet sich in {0}." },
   "Js.Drive.EditText": { "en": "Edit as text", "de": "Als Text bearbeiten" },
   "Js.Drive.Download": { "en": "Download", "de": "Herunterladen" },
   "Js.Drive.Share": { "en": "Share", "de": "Teilen" },

@@ -130,6 +130,15 @@ async function create(what) {
     });
     document.body.append(input);
     input.click();
+  } else if (what.startsWith('opener:')) {
+    // an app of the host (MatCloud's office module): an empty file of its type, opened there at once
+    try {
+      const r = await request('POST', addr('/live/drive/opener/new'), { creator: what.slice(7), driveId: ctx.drive, parentId: ctx.folder });
+      if (r.open) location.assign(r.open);
+      else reload(t('Drive.Created', r.name));
+    } catch (e) {
+      toast(problem(e), 'danger');
+    }
   } else if (what.startsWith('office:')) {
     try {
       const r = await request('POST', addr('/live/drive/office/new'), { kind: what.slice(7), driveId: ctx.drive, parentId: ctx.folder });

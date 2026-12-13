@@ -60,7 +60,8 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
   Hosting/                   the seam: IDriveHost (DriveActor, layout, plain layout, connection, public address, address for other apps, people by id, one person
                              by what was typed), IDriveMail, IOfficeBindings, DriveOptions (base path Prefix, FilesDirectory, DataDirectory, StorageRoot, Locations),
                              CurrentPerson, MatDriveWeb (AddMatDriveWeb, MigrateMatDriveAsync, MapMatDriveWeb, MapMatDriveWebDav, PrefixPages, PageNames), DriveAssets,
-                             IFileOpeners (the apps of the host that open a file: MatCloud's file handlers; NoOpeners standalone; Pages/Drive/Open = /drive/open/{id})
+                             IFileOpeners (the apps of the host that open a file and make new ones: MatCloud's file handlers; NoOpeners standalone; Pages/Drive/Open =
+                             /drive/open/{id}; "New" › "Neues Dokument" = POST /live/drive/opener/new: FileService.CreateEmptyAsync, then the app's address)
   Api/                       the API for apps /api/v1/drive (MatCloud's DriveContract on the wire): AppApiContract (types), AppApiEndpoints (MapDriveAppApi on a
                              group the host guards)
   Data/                      Entities.cs (Person, DriveSetting, Drive, DriveMember, Node, NodeVersion (+Device, App), NodeShare, ShareLink, NodeStar, NodeVisit (+App),
@@ -72,7 +73,8 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
                              (#md-shell data-matdrive-base, menu New, texts, drive.js), _MatDriveMenu, _MatDriveLayout (inside IDriveHost.Layout: the head, the
                              shell, the menu); a _ViewStart per folder (never Pages/_ViewStart: the host has its own at that path)
   wwwroot/js|css             the scripts (util.js addr()/base(): no fixed addresses) and styles of the product
-src/MatDrive.CloudModule     THE ADAPTER for MatCloud (package): DriveModule (app drive, /Drive, guests write/calc/show/sync/pdf, MatDriveDb, FileSource), CloudDriveHost, DriveFiles (DriveFileSource, CloudFileOpeners)
+src/MatDrive.CloudModule     THE ADAPTER for MatCloud (package): DriveModule (app drive, /Drive, guests write/calc/show/sync/pdf, MatDriveDb, FileSource), CloudDriveHost, DriveFiles (DriveFileSource over DriveAccess + FileService: My Drive, shared drives, shared with me, the role decides
+                             read or save, ETag = checksum, saves of a module within 10 min are one version; CloudFileOpeners: open + new)
                              (IDriveHost on the SDK), DriveEdge, DriveMove + DriveStart (the move of MatCloud's old Drive), DriveRedirects, Pages/Shared/_DriveCloudMenu
 tests/MatDrive.CloudModule.Tests  the adapter in a fake MatCloud (FakeCloud: the SDK's host services, TestServer)
 src/MatDrive                 THE STANDALONE SHELL (deployable): Hosting/StandaloneDriveHost (IDriveHost, ShellOfficeBindings, StandaloneDavSignIn),

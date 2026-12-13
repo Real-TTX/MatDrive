@@ -4,6 +4,7 @@ using System.Text;
 using MatCloud.Modules;
 using MatDrive.Api;
 using MatDrive.Data;
+using MatDrive.Services.Files;
 using Actor = MatCloud.Modules.Actor;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -46,7 +47,8 @@ public sealed class DriveFilesTests
 
             // what MatCloud reads: name, size, the ETag of the version, where it is
             var info = (await source.InfoAsync(browser, id, CancellationToken.None))!;
-            Assert.Equal(("Bericht.docx", 4L, report.ETag), (info.Name, info.Size, info.ETag));
+            Assert.Equal(("Bericht.docx", 4L, true), (info.Name, info.Size, info.CanWrite));
+            Assert.Matches("^\"[0-9a-f]{64}\"$", info.ETag);
             Assert.Equal(new CloudFileRef("drive", id), info.Ref);
             Assert.Equal("/Drive/drive", info.PlaceUrl);
             await using (var read = (await source.OpenReadAsync(browser, id, CancellationToken.None))!)
@@ -81,15 +83,54 @@ public sealed class DriveFilesTests
                 var openers = asked.ServiceProvider.GetRequiredService<MatDrive.Hosting.IFileOpeners>();
                 Assert.Equal([new MatDrive.Hosting.FileOpener("office.text", "Texte", "file-doc", 10)], await openers.ForAsync("Bericht.DOCX"));
                 Assert.Empty(await openers.ForAsync("Notiz.txt"));
+
+                // "New" › "Neues Dokument": an empty file with a free name in the folder, opened in the app that writes it
+                Assert.Equal([new MatDrive.Hosting.FileCreator("office.text", "Neues Dokument", "docx", "file-doc")], await openers.CreatorsAsync());
+                var askedDb = asked.ServiceProvider.GetRequiredService<MatDriveDb>();
+                var drive = await DriveService.MyDriveAsync(askedDb, anna.Id);
+                var first = await FileService.CreateEmptyAsync(askedDb, asked.ServiceProvider.GetRequiredService<BlobStore>(), MatDrive.Services.Files.Actor.Of(anna.Id), drive.Id, null, "Neues Dokument.docx");
+                var second = await FileService.CreateEmptyAsync(askedDb, asked.ServiceProvider.GetRequiredService<BlobStore>(), MatDrive.Services.Files.Actor.Of(anna.Id), drive.Id, null, "Neues Dokument.docx");
+                Assert.Equal(("Neues Dokument.docx", "Neues Dokument (2).docx", 0L), (first.Value!.Name, second.Value!.Name, first.Value.Size));
+                Assert.Equal($"/Office/Open?file=drive-{first.Value.Id}-{anna.Id}", await openers.OpenUrlAsync(first.Value.Id, first.Value.Name, "office.text"));
+                Assert.True((await FileService.CreateEmptyAsync(askedDb, asked.ServiceProvider.GetRequiredService<BlobStore>(), MatDrive.Services.Files.Actor.Of(ben.Id), drive.Id, null, "X.docx")).NotAllowed);
             }
+
+            // a shared drive: its members open its files with their role – a viewer reads, an editor saves
+            var store = scope.ServiceProvider.GetRequiredService<BlobStore>();
+            await MatDrive.Services.PeopleService.EnsureAsync(db, new MatDrive.Hosting.DrivePerson(ben.Id, "Ben", "ben@example.com", true));
+            var team = (await DriveService.CreateSharedAsync(db, anna.Id, new DriveInput("Team", null, null))).Value!;
+            var membership = new DriveMember { DriveId = team.Id, UserId = ben.Id, Role = AccessRole.Viewer };
+            db.DriveMembers.Add(membership);
+            await db.SaveChangesAsync();
+            var (_, plan, _) = await FileService.CreateAsync(db, store, MatDrive.Services.Files.Actor.Of(anna.Id), team.Id, null, "Plan.xlsx",
+                new MemoryStream(Encoding.UTF8.GetBytes("plan")), "upload");
+            var planId = plan!.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var asBen = new Actor(ben.Id, false);
+            var benSees = (await source.InfoAsync(asBen, planId, CancellationToken.None))!;
+            Assert.Equal(("Team", $"/Drive/drive/shared-drive/{team.Id}", false), (benSees.Place, benSees.PlaceUrl, benSees.CanWrite));
+            var refused = await source.SaveAsync(asBen, planId, new MemoryStream(Encoding.UTF8.GetBytes("ben")), benSees.ETag, "office", CancellationToken.None);
+            Assert.False(refused.Ok || refused.IsConflict || refused.NotFound);
+            membership.Role = AccessRole.Editor;
+            await db.SaveChangesAsync();
+            var byBen = await source.SaveAsync(asBen, planId, new MemoryStream(Encoding.UTF8.GetBytes("ben")), benSees.ETag, "office", CancellationToken.None);
+            Assert.True(byBen.Ok, byBen.Error);
+            Assert.True((await source.InfoAsync(asBen, planId, CancellationToken.None))!.CanWrite);
+
+            // a file shared with Ben alone: found under "shared with me", to read
+            db.NodeShares.Add(new NodeShare { NodeId = report.Id, UserId = ben.Id, Role = AccessRole.Viewer });
+            await db.SaveChangesAsync();
+            var shared = (await source.InfoAsync(asBen, id, CancellationToken.None))!;
+            Assert.Equal(("/Drive/drive/shared", false), (shared.PlaceUrl, shared.CanWrite));
 
             using var open = await client.GetAsync($"/Drive/drive/open/{report.Id}");
             Assert.Equal(HttpStatusCode.Redirect, open.StatusCode);
             Assert.Equal($"/Office/Open?file=drive-{report.Id}-{anna.Id}", open.Headers.Location!.OriginalString);
 
-            // Ben may not open Anna's file; a file no module opens goes to its page
+            // Ben opens what was shared with him, not what was not (Anna's note); a file no module opens goes to its page
             cloud.Current = new Actor(ben.Id, false);
-            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/Drive/drive/open/{report.Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync($"/Drive/drive/open/{report.Id}")).StatusCode);
+            var noteId = (await note.Content.ReadFromJsonAsync<AppItem>(AppApi.Json))!.Id;
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/Drive/drive/open/{noteId}")).StatusCode);
             cloud.Current = browser;
             cloud.Handlers.Clear();
             using var none = await client.GetAsync($"/Drive/drive/open/{report.Id}");

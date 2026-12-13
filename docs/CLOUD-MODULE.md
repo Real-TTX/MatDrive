@@ -50,7 +50,10 @@ Every item is ported into MatDrive, never kept in MatCloud (PRODUCT-MODULES.md s
 - **Tombstones and the sequence `DriveRevision`** ("for a sync v2"): no client reads them, the contract has no change feed. The live list uses the state of a
   drive instead (item 11).
 - **`DriveOpeners`** (the seam "Open with" for web editors) became MatCloud.Modules 1.3's file handlers (13.12.2026, MatCloud docs/OFFICE-IN-MATCLOUD.md): the Drive is a file source
-  (`DriveModule.FileSource` → `DriveFileSource` over `AppItems`), MatDrive.Web asks the seam `IFileOpeners` (MatCloud: `CloudFileOpeners` over `ICloudFiles`) and opens a file at `/drive/open/{id}`.
+  (`DriveModule.FileSource` → `DriveFileSource`, since 1.3.0 over `DriveAccess` + `FileService` like the explorer: My Drive, shared drives and what was shared
+  with the person, a viewer reads, an editor saves; the ETag is the checksum of the version, the saves of one person from a module within 10 minutes are one
+  version), MatDrive.Web asks the seam `IFileOpeners` (MatCloud: `CloudFileOpeners` over `ICloudFiles`), opens a file at `/drive/open/{id}` and makes a new one
+  in "New" (`IFileOpeners.CreatorsAsync`: "Neues Dokument", "Neue Tabelle", "Neue Präsentation" – an empty file, opened in the app that writes it).
 - **The switch of the app, the grant to the office apps, the device token, MatCloud's limits by variables** (`MATCLOUD_DRIVE_QUOTA_GB`, `MATCLOUD_DRIVE_MAX_FILE_MB`):
   the host's. The adapter sets `GuestApps = write, calc, show, sync, pdf`, maps the API with `IDeviceRoutes.ForApp(routes, "drive", guests: true)` and writes the
   limits into `matdrive.Setting` (default quota, largest file) and `VersionDays = 0` (MatCloud keeps every version).

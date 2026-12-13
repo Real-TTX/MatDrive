@@ -267,6 +267,31 @@ public static class FileService
         return (WriteStatus.Created, node, version);
     }
 
+    /// <summary>
+    /// An empty file in a folder (or at the top of a drive) for an app of the host that writes it ("New" › "Neues Dokument"); a taken name gets a number.
+    /// Denied without the right to add there.
+    /// </summary>
+    public static async Task<Outcome<Node>> CreateEmptyAsync(MatDriveDb db, BlobStore store, Actor actor, long driveId, long? parentId, string name, CancellationToken ct = default)
+    {
+        var target = await NodeService.TargetAsync(db, actor, driveId, parentId, ct);
+        var clean = NodeService.CleanName(name);
+        if (target is null || string.IsNullOrEmpty(clean))
+        {
+            return Outcome<Node>.Denied();
+        }
+
+        var free = await NodeService.FreeNameAsync(db, target.Value.DriveId, target.Value.Parent?.Id, clean, null, ct);
+        using var empty = new MemoryStream();
+        var (status, node, _) = await CreateAsync(db, store, actor, target.Value.DriveId, target.Value.Parent?.Id, free, empty, AppItems.Source, ct);
+        return status switch
+        {
+            WriteStatus.Created => Outcome<Node>.Success(node!),
+            WriteStatus.QuotaFull => Outcome<Node>.Fail(Text.T("Files.QuotaFull")),
+            WriteStatus.Denied => Outcome<Node>.Denied(),
+            _ => Outcome<Node>.Fail(Text.T("Files.Api.NotFound")),
+        };
+    }
+
     /// <summary>A file (or one of its versions) for download or preview. Records the visit of a signed-in person.</summary>
     public static async Task<FileContent?> OpenAsync(MatDriveDb db, BlobStore store, Actor actor, long nodeId, long? versionId = null, CancellationToken ct = default)
     {

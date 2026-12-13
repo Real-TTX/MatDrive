@@ -20,6 +20,9 @@ public sealed class MenuModel
 
     public IReadOnlyList<OfficeKind> OfficeKinds { get; init; } = [];
 
+    /// <summary>The apps of the host that make new files (MatCloud: "Neues Dokument" …), <see cref="Hosting.IFileOpeners.CreatorsAsync"/>.</summary>
+    public IReadOnlyList<Hosting.FileCreator> Creators { get; init; } = [];
+
     public int Trash { get; init; }
 
     /// <summary>The command of a new document of the office editor (the menus of a shell, data-app-command): <c>new-office-&lt;kind&gt;</c>, the kind in the characters a command may have.</summary>
@@ -27,7 +30,7 @@ public sealed class MenuModel
 }
 
 /// <summary>The menu of the person in MatDrive (one per request): their drive, the shared drives, the storage locations, the space, the trash, what "New" makes.</summary>
-public sealed class MenuService(MatDriveDb db, CurrentPerson me, Hosting.IOfficeBindings bindings)
+public sealed class MenuService(MatDriveDb db, CurrentPerson me, Hosting.IOfficeBindings bindings, Hosting.IFileOpeners openers)
 {
     private MenuModel? _model;
 
@@ -49,6 +52,7 @@ public sealed class MenuService(MatDriveDb db, CurrentPerson me, Hosting.IOffice
             Locations = await LocationAccess.ListForMenuAsync(db, userId),
             Usage = await DriveService.UsageAsync(db, mine),
             OfficeKinds = await OfficeService.ActiveKindsAsync(db, bindings),
+            Creators = await openers.CreatorsAsync(),
             Trash = trash,
         };
         return _model;

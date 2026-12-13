@@ -23,12 +23,13 @@ public sealed class FakeCloud(string connectionString, string dataDirectory) : I
     public Actor? Current { get; set; }
 
     /// <summary>The file handlers of the other modules (MatCloud.Modules 1.3): the office module's Texte for a Word file by default.</summary>
-    public List<FileHandler> Handlers { get; } = [new("office.text", "Texte", ["docx"], FileAction.View, "/Office/Open", Icon: "file-doc", Rank: 10)];
+    public List<FileHandler> Handlers { get; } = [new("office.text", "Texte", ["docx"], FileAction.View | FileAction.Edit | FileAction.Create, "/Office/Open", Icon: "file-doc", Rank: 10,
+        NewLabel: "Neues Dokument", NewExtension: "docx")];
 
     public Task<IReadOnlyList<FileHandler>> HandlersForAsync(string fileName, FileAction action = FileAction.View, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<FileHandler>>([.. Handlers.Where(h => h.Opens(fileName) && h.Can(action)).OrderByDescending(h => h.Rank)]);
 
-    public Task<IReadOnlyList<FileHandler>> CreatorsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<FileHandler>>([]);
+    public Task<IReadOnlyList<FileHandler>> CreatorsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<FileHandler>>([.. Handlers.Where(h => h.Can(FileAction.Create))]);
 
     /// <summary>MatCloud's address of a file in a handler: here readable, a real host signs it.</summary>
     public Task<string?> OpenUrlAsync(Actor actor, CloudFileRef file, string fileName, string? handlerId = null, CancellationToken ct = default)

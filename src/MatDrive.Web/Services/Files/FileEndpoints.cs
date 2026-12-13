@@ -25,6 +25,9 @@ public sealed record TextRequest(string? Text, string? ETag);
 
 public sealed record OfficeNewRequest(string? Kind, long DriveId, long? ParentId);
 
+/// <summary>A new file of an app of the host ("New" › "Neues Dokument"): the app's id, where.</summary>
+public sealed record OpenerNewRequest(string? Creator, long DriveId, long? ParentId);
+
 /// <summary>
 /// The addresses of the explorer (JSON under <c>/live/drive</c>, every change with the anti-forgery header <c>RequestVerificationToken</c>), the content of files
 /// (<c>/files/{id}/content</c>, with ranges, inline only for types that cannot run script) and the file API MatOffice uses (<c>/api/v1/office/files/{id}/content</c>,
@@ -298,6 +301,25 @@ public static class FileEndpoints
             var office = await bindings.GetAsync(http.RequestAborted);
             var made = await OfficeService.CreateAsync(db, store, clients.CreateClient(OfficeService.HttpClientName), office, Actor.Of(me.RequiredId), body.DriveId, body.ParentId, body.Kind ?? string.Empty, Languages.Current, http.RequestAborted);
             return made.NotAllowed ? Results.NotFound() : made.Ok ? Results.Json(new { id = made.Value!.Id, name = made.Value.Name, open = where.At($"/office/open/{made.Value.Id}") }, Json) : Problem(made.Error);
+        });
+
+        // ---- an app of the host (MatCloud's office module): an empty file of its type, opened there; the app writes it ----------------------------
+        live.MapPost("/opener/new", async (OpenerNewRequest body, HttpContext http, MatDriveDb db, BlobStore store, Hosting.IFileOpeners openers, CurrentPerson me) =>
+        {
+            var creator = (await openers.CreatorsAsync(http.RequestAborted)).FirstOrDefault(c => c.Id == body.Creator);
+            if (creator is null)
+            {
+                return Results.NotFound();
+            }
+
+            var made = await FileService.CreateEmptyAsync(db, store, Actor.Of(me.RequiredId), body.DriveId, body.ParentId, creator.Label + "." + creator.Extension, http.RequestAborted);
+            if (!made.Ok)
+            {
+                return made.NotAllowed ? Results.NotFound() : Problem(made.Error);
+            }
+
+            var open = await openers.OpenUrlAsync(made.Value!.Id, made.Value.Name, creator.Id, http.RequestAborted);
+            return Results.Json(new { id = made.Value.Id, name = made.Value.Name, open }, Json);
         });
 
         // the file API for MatOffice: the token of the session is the right (checked against the person again on every call)

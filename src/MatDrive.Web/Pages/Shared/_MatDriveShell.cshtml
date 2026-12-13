@@ -22,6 +22,14 @@
             <button type="button" class="mat-menu__item md-office-kind" role="menuitem" data-new="office:@k.Kind" data-app-command="@MenuModel.OfficeCommand(k.Kind)"><svg class="mat-icon" data-colour="@k.Colour" aria-hidden="true" focusable="false"><use href="#mat-i-kind-@k.Kind"></use></svg><span>@k.Name</span></button>
         }
     }
+    @if (Model.Creators.Count > 0)
+    {
+        <div class="mat-menu__sep" role="separator"></div>
+        @foreach (var c in Model.Creators)
+        {
+            <button type="button" class="mat-menu__item" role="menuitem" data-new="opener:@c.Id">@Ui.Icon(c.Icon ?? "file")<span>@c.Label</span></button>
+        }
+    }
 </div>
 
 @ClientTexts.Script()

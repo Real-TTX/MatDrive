@@ -11,7 +11,7 @@ namespace MatDrive.Tests;
 
 /// <summary>
 /// The API for apps (<c>/api/v1/drive</c>, MatCloud's <c>DriveContract</c>) in the standalone MatDrive, with an app password: what MatCloud's Drive does for the
-/// devices of ThixDrive and the office apps (its tests DriveApiTests and DriveTests, ported), now done by MatDrive (docs/CLOUD-MODULE.md). The whole app in memory,
+/// devices of the app <c>drive</c> (MatDrive) and the office apps (its tests DriveApiTests and DriveTests, ported), now done by MatDrive (docs/CLOUD-MODULE.md). The whole app in memory,
 /// one database for the class (the fixture of the WebDAV tests), every test with its own people.
 /// </summary>
 public sealed class AppApiTests(WebDavServer server) : IClassFixture<WebDavServer>

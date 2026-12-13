@@ -6,7 +6,7 @@ public enum DriveChannel
     /// <summary>A page or a script of a browser (the host's sign-in).</summary>
     Browser = 0,
 
-    /// <summary>An app on a device through the API for apps (<c>/api/v1/drive</c>): ThixDrive, the office apps, ThixSync …</summary>
+    /// <summary>An app on a device through the API for apps (<c>/api/v1/drive</c>): the MatDrive app itself, the office apps, ThixSync …</summary>
     Device = 1,
 
     /// <summary>A WebDAV client (<c>/dav/</c>).</summary>

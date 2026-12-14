@@ -368,8 +368,7 @@ public static class AppItems
             return AppOutcome<AppContent>.Missing();
         }
 
-        return AppOutcome<AppContent>.Success(new AppContent(file.PhysicalPath, file.Name, file.MimeType, ETagOf(file.Version.Id),
-            new DateTimeOffset(DateTime.SpecifyKind(file.Version.CreateDate, DateTimeKind.Utc))));
+        return AppOutcome<AppContent>.Success(new AppContent(file.PhysicalPath, file.Name, file.MimeType, ETagOf(file.Version.Id), Utc(WrittenAt(file.Version))));
     }
 
     /// <summary>
@@ -443,8 +442,11 @@ public static class AppItems
         }
 
         var versions = await db.NodeVersions.AsNoTracking().Where(v => v.NodeId == id).OrderByDescending(v => v.Number).ToListAsync(ct);
+        var who = versions.Where(v => v.CreateUserId is not null).Select(v => v.CreateUserId!.Value).Distinct().ToList();
+        var names = await db.People.IgnoreQueryFilters().AsNoTracking().Where(p => who.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.DisplayName, ct);
         return AppOutcome<AppVersionList>.Success(new AppVersionList(id, versions.Select(v => new AppVersion(v.Id, v.Number, v.Size, ETagOf(v.Id), v.Sha256,
-            Utc(v.CreateDate), v.Device ?? "Web", v.App, v.Id == node.CurrentVersionId)).ToList()));
+            Utc(v.CreateDate), v.Device ?? "Web", v.App, v.Id == node.CurrentVersionId, Utc(WrittenAt(v)), v.Source,
+            v.CreateUserId is { } by ? names.GetValueOrDefault(by) : null, v.KeepForever)).ToList()));
     }
 
     /// <summary>An older version becomes the current one again – as a new version, so the history stays whole.</summary>
@@ -868,4 +870,7 @@ public static class AppItems
     private static AppOutcome<T> As<T>(AppOutcome<AppItem> failure) => new(default, failure.Failure, failure.Error, failure.Field, failure.Current);
 
     private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+    /// <summary>When the bytes of a version were written last: a save merged into the version moves it (its record's update), else its creation.</summary>
+    private static DateTime WrittenAt(NodeVersion version) => version.UpdateDate > version.CreateDate ? version.UpdateDate : version.CreateDate;
 }

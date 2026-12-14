@@ -34,8 +34,8 @@ public sealed class SharingModel(MatDriveDb db, IDriveMail mail) : ItemPageModel
             return NotFound();
         }
 
-        await PeopleService.FindAsync(Db, DriveHost, Email, HttpContext.RequestAborted);
-        var added = await ShareService.AddAsync(Db, Actor.Of(UserId), id, Email, NewRole);
+        var person = await PeopleService.FindAsync(Db, DriveHost, Email, HttpContext.RequestAborted);
+        var added = await ShareService.AddAsync(Db, Actor.Of(UserId), id, person?.Id, NewRole);
         if (!added.Ok)
         {
             ModelState.AddModelError(nameof(Email), added.Error ?? Text.T("Drive.NotAllowed"));
@@ -91,23 +91,5 @@ public sealed class SharingModel(MatDriveDb db, IDriveMail mail) : ItemPageModel
 
     /// <summary>A mail to the person, when the installation can send mail and the person wants it (in their language).</summary>
     private async Task TellAsync(ShareRow person)
-    {
-        if (!mail.CanSend)
-        {
-            return;
-        }
-
-        var (wants, language) = await ShareService.MailPreferenceAsync(Db, person.UserId);
-        if (!wants)
-        {
-            return;
-        }
-
-        var url = await OriginAsync() + At(IsFolder ? Where.At($"/drive/folder/{Id}") : Where.At($"/drive/item/{Id}"));
-        var sender = Me.DisplayName;
-        var name = Node.Name;
-        var subject = Languages.In(language, () => Text.T("Mail.Share.Subject", sender, name));
-        var text = Languages.In(language, () => Text.T(person.Role == AccessRole.Editor ? "Mail.Share.Editor" : "Mail.Share.Viewer", sender, name, url));
-        mail.Send(person.Email, person.Name, subject, text);
-    }
+        => await ShareService.TellAsync(Db, mail, Me.DisplayName, Node.Name, person, ShareService.WebAddress(await OriginAsync(), Where, Id, IsFolder), HttpContext.RequestAborted);
 }

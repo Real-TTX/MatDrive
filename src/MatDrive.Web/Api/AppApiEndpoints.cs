@@ -24,7 +24,12 @@ public static class AppApiEndpoints
         api.MapGet(AppApi.Items, async (HttpContext http, MatDriveDb db, long? parentId, string? sort, bool? descending, int? offset, int? limit) =>
             Answer(await AppItems.ListAsync(db, ActorOf(http), parentId, SortOf(sort), descending ?? false, offset ?? 0, limit ?? 200, http.RequestAborted)));
         api.MapGet(AppApi.Items + "/{id:long}", async (HttpContext http, MatDriveDb db, long id) =>
-            Answer(await AppItems.GetAsync(db, ActorOf(http), id, http.RequestAborted)));
+        {
+            var item = await AppItems.GetAsync(db, ActorOf(http), id, http.RequestAborted);
+            return item.Ok
+                ? Json(item.Value! with { WebUrl = (await WebAsync(http)).Item(id, item.Value!.Kind == AppItemKind.Folder, item.Value.IsTrashed) })
+                : Answer(item);
+        });
         api.MapGet(AppApi.Search, async (HttpContext http, MatDriveDb db, string? q, int? offset, int? limit) =>
             Json(await AppItems.SearchAsync(db, ActorOf(http), q, offset ?? 0, limit ?? 200, http.RequestAborted)));
         api.MapGet(AppApi.Recent, async (HttpContext http, MatDriveDb db, int? limit) =>
@@ -124,6 +129,52 @@ public static class AppApiEndpoints
         return api;
     }
 
+    /// <summary>
+    /// The routes of sharing (<see cref="AppApi.Shares"/>, links and people of an item; MatCloud contract 1.34.0), a group of their own: the host decides who reaches them
+    /// (MatCloud: the devices of MatDrive's own app, not the office apps that are its guests; the standalone MatDrive: every app with an app password).
+    /// </summary>
+    public static RouteGroupBuilder MapDriveAppSharing(this IEndpointRouteBuilder routes)
+    {
+        var api = routes.MapGroup(string.Empty);
+        api.AddEndpointFilter(PersonAsync);
+
+        api.MapGet(AppApi.Items + "/{id:long}/shares", async (HttpContext http, MatDriveDb db, long id) =>
+            Answer(await AppSharing.SharesAsync(db, ActorOf(http), id, await WebAsync(http), http.RequestAborted)));
+
+        api.MapPost(AppApi.Items + "/{id:long}/links", async (HttpContext http, MatDriveDb db, Services.PasswordService passwords, long id) =>
+            await BodyAsync<AppLinkRequest>(http) is not { } request
+                ? BadBody()
+                : Answer(await AppSharing.SaveLinkAsync(db, passwords, ActorOf(http), id, null, request, await WebAsync(http), http.RequestAborted), StatusCodes.Status201Created));
+        api.MapPut(AppApi.Items + "/{id:long}/links/{linkId:long}", async (HttpContext http, MatDriveDb db, Services.PasswordService passwords, long id, long linkId) =>
+            await BodyAsync<AppLinkRequest>(http) is not { } request
+                ? BadBody()
+                : Answer(await AppSharing.SaveLinkAsync(db, passwords, ActorOf(http), id, linkId, request, await WebAsync(http), http.RequestAborted)));
+        api.MapDelete(AppApi.Items + "/{id:long}/links/{linkId:long}", async (HttpContext http, MatDriveDb db, long id, long linkId) =>
+            NoContent(await AppSharing.DeleteLinkAsync(db, ActorOf(http), id, linkId, http.RequestAborted)));
+
+        api.MapPost(AppApi.Items + "/{id:long}/people", async (HttpContext http, MatDriveDb db, IDriveHost host, IDriveMail mail, long id) =>
+            await BodyAsync<AppShareRequest>(http) is not { } request
+                ? BadBody()
+                : Answer(await AppSharing.AddPersonAsync(db, host, mail, ActorOf(http), id, request, await WebAsync(http), http.RequestAborted), StatusCodes.Status201Created));
+        api.MapPut(AppApi.Items + "/{id:long}/people/{shareId:long}", async (HttpContext http, MatDriveDb db, long id, long shareId) =>
+            await BodyAsync<AppShareRoleRequest>(http) is not { } request
+                ? BadBody()
+                : Answer(await AppSharing.SetRoleAsync(db, ActorOf(http), id, shareId, request, http.RequestAborted)));
+        api.MapDelete(AppApi.Items + "/{id:long}/people/{shareId:long}", async (HttpContext http, MatDriveDb db, long id, long shareId) =>
+            NoContent(await AppSharing.RemovePersonAsync(db, ActorOf(http), id, shareId, http.RequestAborted)));
+
+        return api;
+    }
+
+    /// <summary>Where the addresses of the browser start: the host's public address (else the address of this request) and MatDrive's base path.</summary>
+    private static async Task<AppWeb> WebAsync(HttpContext http)
+    {
+        var services = http.RequestServices;
+        var origin = (await services.GetRequiredService<IDriveHost>().PublicUrlAsync(http.RequestAborted))?.TrimEnd('/')
+            ?? $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}";
+        return new AppWeb(origin, services.GetRequiredService<DriveOptions>());
+    }
+
     /// <summary>The body of a request in the JSON of the API (enums by name, as the apps send them); null when it cannot be read.</summary>
     private static async Task<T?> BodyAsync<T>(HttpContext http)
         where T : class
@@ -151,7 +202,11 @@ public static class AppApiEndpoints
 
         await Services.PeopleService.EnsureAsync(http.RequestServices.GetRequiredService<MatDriveDb>(), actor, http.RequestAborted);
         http.RequestServices.GetRequiredService<CurrentPerson>().ActingId = actor.PersonId;
-        using var origin = Saves.From(actor.DeviceName ?? (actor.Channel == DriveChannel.Device ? "App" : null), actor.App);
+        var device = actor.DeviceName ?? (actor.Channel == DriveChannel.Device ? "App" : null);
+        using var origin = Saves.From(device, actor.App);
+
+        // the activity of an app is marked with its device, as WebDAV's with "webdav" (the browser's carries no mark)
+        using var source = device is null ? null : ActivityLog.From(device);
         return await next(context);
     }
 

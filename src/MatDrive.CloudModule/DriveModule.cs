@@ -113,6 +113,9 @@ public sealed class DriveModule : ICloudModule
         var devices = routes.ServiceProvider.GetRequiredService<IDeviceRoutes>();
         devices.ForApp(routes, Id, guests: true).AddEndpointFilter(DriveEdge.EndpointAsync).MapDriveAppApi();
 
+        // sharing (links and people) only for MatDrive's own devices: an office app that is a guest of the Drive opens and saves, it does not share (403)
+        devices.ForApp(routes, Id, guests: false).AddEndpointFilter(DriveEdge.EndpointAsync).MapDriveAppSharing();
+
         DriveRedirects.Map(routes);
     }
 

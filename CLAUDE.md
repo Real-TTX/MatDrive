@@ -63,11 +63,14 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
                              IFileOpeners (the apps of the host that open a file and make new ones: MatCloud's file handlers; NoOpeners standalone; Pages/Drive/Open =
                              /drive/open/{id}; "New" › "Neues Dokument" = POST /live/drive/opener/new: FileService.CreateEmptyAsync, then the app's address)
   Api/                       the API for apps /api/v1/drive (MatCloud's DriveContract on the wire): AppApiContract (types), AppApiEndpoints (MapDriveAppApi on a
-                             group the host guards; also the feed of changes /changes + /changes/wait, MatCloud contract 1.33.0)
+                             group the host guards; also the feed of changes /changes + /changes/wait, MatCloud contract 1.33.0; MapDriveAppSharing = a group
+                             of its own for sharing: items/{id}/shares|links|people, contract 1.34.0 – MatCloud maps it for the app drive without its guests;
+                             the item answer carries webUrl, a version modifiedAt/origin/createdBy/keepForever; the activity of the API is marked with the device)
   Data/                      Entities.cs (Person, DriveSetting, Drive, DriveMember, Node (+ChangeSeq/ChangeDate: the trigger Node_Change), NodeTombstone, NodeVersion (+Device, App), NodeShare, ShareLink, NodeStar, NodeVisit (+App),
                              Activity, StorageLocation(+Access), UploadSession), MatDriveDb.cs (schema matdrive), Migrations/ (Initial, AppApi, Import, ChangeFeed: sequence NodeChangeSeq + the triggers)
   Services/Files/ … Office/ Locations/ WebDav/ (as below), PeopleService (people copied from the host), PersonDataService (GDPR part), DriveSettings,
-                             Files/AppItems (business layer of the API for apps), Files/AppChanges (the feed: cursor "settled:delivered", settle 5 s,
+                             Files/AppItems (business layer of the API for apps), Files/AppSharing (its sharing over ShareService: My Drive only, the mail
+                             ShareService.TellAsync, the addresses AppWeb/ShareService.WebAddress), Files/AppChanges (the feed: cursor "settled:delivered", settle 5 s,
                              tombstones 90 days, reset; the wait every 2 s) + DriveSignals (a save wakes the waits of its drive), NameRules, Saves (device + app of a save), DriveHousekeeping (clean-up, numbers, usage)
   Services/Import/           DriveImportService: the move of another drive's rows with their ids (hard links of the bytes, once per source and person: table Import)
   Pages/                     Drive/, Drives/, Public/, Locations/, Office/, Admin/Locations, Admin/Activity, Shared/_Drive* partials, _MatDriveHead, _MatDriveShell

@@ -13,5 +13,7 @@
   "Files.Api.SizeInvalid": { "en": "The size of the file is missing or wrong.", "de": "Die Größe der Datei fehlt oder stimmt nicht." },
   "Files.Api.UploadMissing": { "en": "This upload does not exist (any more).", "de": "Diesen Upload gibt es nicht (mehr)." },
   "Files.Api.BadBody": { "en": "The request cannot be read.", "de": "Die Anfrage lässt sich nicht lesen." },
-  "Files.Api.SignIn": { "en": "Please sign in.", "de": "Bitte anmelden." }
+  "Files.Api.SignIn": { "en": "Please sign in.", "de": "Bitte anmelden." },
+  "Files.Api.Share.EmailMissing": { "en": "Please enter the address of the person.", "de": "Bitte die Adresse der Person eingeben." },
+  "Files.Api.Share.NoAccount": { "en": "Nobody has an account with \"{0}\".", "de": "Niemand hat ein Konto mit „{0}“." }
 }

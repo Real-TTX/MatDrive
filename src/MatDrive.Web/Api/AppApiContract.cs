@@ -51,6 +51,21 @@ public static class AppApi
 
     public static string Content(long id) => $"{Item(id)}/content";
 
+    /// <summary>GET: who an item is shared with and its links → <see cref="AppShares"/> (MatCloud contract 1.34.0).</summary>
+    public static string Shares(long id) => $"{Item(id)}/shares";
+
+    /// <summary>POST <see cref="AppLinkRequest"/>: a new link of an item → 201 <see cref="AppLink"/>.</summary>
+    public static string Links(long id) => $"{Item(id)}/links";
+
+    /// <summary>PUT <see cref="AppLinkRequest"/> (the whole state of the link; a password left out stays): changes a link → <see cref="AppLink"/>; DELETE → 204.</summary>
+    public static string Link(long id, long linkId) => $"{Links(id)}/{linkId}";
+
+    /// <summary>POST <see cref="AppShareRequest"/>: shares an item with a person → 201 <see cref="AppSharePerson"/> (404 when nobody has that address or name).</summary>
+    public static string People(long id) => $"{Item(id)}/people";
+
+    /// <summary>PUT <see cref="AppShareRoleRequest"/>: the role of a person → <see cref="AppSharePerson"/>; DELETE → 204 (the sharing ends).</summary>
+    public static string Person(long id, long shareId) => $"{People(id)}/{shareId}";
+
     /// <summary>The largest body of <see cref="Files"/> and of PUT <see cref="Content"/>; larger files go through <see cref="Uploads"/>.</summary>
     public const long MaxSimpleUploadBytes = 64L * 1024 * 1024;
 
@@ -163,6 +178,12 @@ public sealed record AppItem
 
     /// <summary>The folders above it, from the top (only in the answer of <see cref="AppApi.Item"/>).</summary>
     public IReadOnlyList<AppCrumb>? Ancestors { get; init; }
+
+    /// <summary>
+    /// The address of the item in the browser (only in the answer of <see cref="AppApi.Item"/>): a folder opens in the explorer, a file on its own page, an item in the
+    /// trash in the trash (MatCloud contract 1.34.0).
+    /// </summary>
+    public string? WebUrl { get; init; }
 }
 
 public sealed record AppListing(AppItem? Folder, IReadOnlyList<AppCrumb> Ancestors, IReadOnlyList<AppItem> Items, int Total, int Offset, int Limit);
@@ -182,8 +203,14 @@ public sealed record AppUploadRequest(long Size, long? ParentId = null, string? 
 
 public sealed record AppUploadState(Guid Id, long Size, long Received, int ChunkBytes, DateTimeOffset ExpiresAt);
 
-/// <summary>One version of a file: <see cref="Source"/> the device that saved it (or "Web"), <see cref="App"/> its app (null in the browser).</summary>
-public sealed record AppVersion(long Id, int Number, long Size, string ETag, string Sha256, DateTimeOffset CreatedAt, string? Source, string? App, bool IsCurrent);
+/// <summary>
+/// One version of a file: <see cref="Source"/> the device that saved it (or "Web"), <see cref="App"/> its app (null in the browser). Since MatCloud contract 1.34.0
+/// also: <see cref="ModifiedAt"/> when its bytes were written last (saves merged into one version move it, <see cref="CreatedAt"/> stays the first), <see cref="Origin"/>
+/// how it came (<c>upload</c>, <c>app</c>, <c>webdav</c>, <c>office</c>, <c>editor</c>, <c>restore</c>, <c>copy</c>), <see cref="CreatedBy"/> the name of the person who
+/// saved it (somebody the file is shared with can save too), <see cref="KeepForever"/> kept for good (never thinned out).
+/// </summary>
+public sealed record AppVersion(long Id, int Number, long Size, string ETag, string Sha256, DateTimeOffset CreatedAt, string? Source, string? App, bool IsCurrent,
+    DateTimeOffset? ModifiedAt = null, string? Origin = null, string? CreatedBy = null, bool KeepForever = false);
 
 public sealed record AppVersionList(long ItemId, IReadOnlyList<AppVersion> Versions);
 
@@ -208,3 +235,39 @@ public sealed record AppChangePage(string Cursor, bool HasMore, bool Reset, IRea
 
 /// <summary>The answer of <see cref="AppApi.ChangesWait"/>: whether there is something to fetch with <see cref="Cursor"/> (the cursor the app sent).</summary>
 public sealed record AppChangesWait(bool Changed, string Cursor);
+
+/// <summary>The role a person gets on a shared item (and everything below a folder): look, or also change.</summary>
+public enum AppShareRole
+{
+    Viewer = 1,
+    Editor = 2,
+}
+
+/// <summary>
+/// The sharing of an item (<see cref="AppApi.Shares"/>, MatCloud contract 1.34.0): <see cref="WebUrl"/> the item in the browser, its <see cref="Links"/> (newest first),
+/// the <see cref="People"/> it is shared with (by name), and whether the person may change any of it (<see cref="CanShare"/>: always for their own items).
+/// </summary>
+public sealed record AppShares(string WebUrl, IReadOnlyList<AppLink> Links, IReadOnlyList<AppSharePerson> People, bool CanShare);
+
+/// <summary>
+/// A link of an item that anybody who has it can open: <see cref="Url"/> to hand on, a password (<see cref="HasPassword"/>, never the password itself), a day until which it works
+/// (<see cref="ExpiresAt"/>, null = always), <see cref="AllowUpload"/> (a folder link also takes files), <see cref="AllowDownload"/> (false: it shows, but offers no download),
+/// a <see cref="Note"/> of the person, and how often it was opened and downloaded.
+/// </summary>
+public sealed record AppLink(long Id, string Url, bool HasPassword, DateTimeOffset? ExpiresAt, bool AllowUpload, bool AllowDownload, string? Note, int Visits, int Downloads,
+    DateTimeOffset CreatedAt);
+
+/// <summary>
+/// A new link, or the whole state of a link (PUT): <see cref="Password"/> sets one (at least 6 characters; left out or null keeps the one there is), <see cref="RemovePassword"/>
+/// takes it away; <see cref="ExpiresAt"/> null = always; <see cref="AllowUpload"/> only for a folder; <see cref="AllowDownload"/> default true.
+/// </summary>
+public sealed record AppLinkRequest(string? Password = null, bool RemovePassword = false, DateTimeOffset? ExpiresAt = null, bool AllowUpload = false, bool AllowDownload = true,
+    string? Note = null);
+
+/// <summary>A person an item is shared with: <see cref="Id"/> names the sharing (for PUT and DELETE <see cref="AppApi.Person"/>), <see cref="Email"/> the address (MatCloud: the sign-in name).</summary>
+public sealed record AppSharePerson(long Id, string Email, string Name, AppShareRole Role, DateTimeOffset CreatedAt);
+
+/// <summary>Shares an item with a person: <see cref="Email"/> exactly their address (MatCloud: their sign-in name, mostly the address), <see cref="Role"/> default Viewer.</summary>
+public sealed record AppShareRequest(string? Email, AppShareRole Role = AppShareRole.Viewer);
+
+public sealed record AppShareRoleRequest(AppShareRole Role);

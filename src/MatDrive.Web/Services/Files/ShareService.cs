@@ -1,4 +1,5 @@
 using MatDrive.Data;
+using MatDrive.Hosting;
 using MatDrive.Localization;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,6 +34,14 @@ public static class ShareService
 
     public static async Task<Outcome<ShareRow>> AddAsync(MatDriveDb db, Actor actor, long nodeId, string email, AccessRole role, CancellationToken ct = default)
     {
+        var address = (email ?? string.Empty).Trim().ToLowerInvariant();
+        var person = await db.People.AsNoTracking().Where(u => u.Email == address && u.IsActive).Select(u => (long?)u.Id).FirstOrDefaultAsync(ct);
+        return await AddAsync(db, actor, nodeId, person, role, ct);
+    }
+
+    /// <summary>Shares an item with a person MatDrive knows (<paramref name="personId"/>; null = nobody was found: "no account").</summary>
+    public static async Task<Outcome<ShareRow>> AddAsync(MatDriveDb db, Actor actor, long nodeId, long? personId, AccessRole role, CancellationToken ct = default)
+    {
         var access = await DriveAccess.FindAsync(db, actor, nodeId, AccessRole.Manager, ct: ct);
         if (access is null)
         {
@@ -44,8 +53,9 @@ public static class ShareService
             return Outcome<ShareRow>.Fail(Text.T("Members.RoleInvalid"));
         }
 
-        var address = (email ?? string.Empty).Trim().ToLowerInvariant();
-        var person = await db.People.AsNoTracking().Where(u => u.Email == address && u.IsActive).Select(u => new { u.Id, u.DisplayName, u.Email }).FirstOrDefaultAsync(ct);
+        var person = personId is { } id
+            ? await db.People.AsNoTracking().Where(u => u.Id == id && u.IsActive).Select(u => new { u.Id, u.DisplayName, u.Email }).FirstOrDefaultAsync(ct)
+            : null;
         if (person is null)
         {
             return Outcome<ShareRow>.Fail(Text.T("Members.NoAccount"));
@@ -67,6 +77,35 @@ public static class ShareService
         await db.SaveChangesAsync(ct);
         return Outcome<ShareRow>.Success(new ShareRow(person.Id, person.DisplayName, person.Email, role));
     }
+
+    /// <summary>
+    /// Tells a person that something was shared with them (a mail in their language), when the host can send mail and the person wants it. <paramref name="url"/> is
+    /// the address of the item in the browser.
+    /// </summary>
+    public static async Task TellAsync(MatDriveDb db, IDriveMail mail, string sender, string itemName, ShareRow person, string url, CancellationToken ct = default)
+    {
+        if (!mail.CanSend)
+        {
+            return;
+        }
+
+        var (wants, language) = await MailPreferenceAsync(db, person.UserId, ct);
+        if (!wants)
+        {
+            return;
+        }
+
+        var subject = Languages.In(language, () => Text.T("Mail.Share.Subject", sender, itemName));
+        var text = Languages.In(language, () => Text.T(person.Role == AccessRole.Editor ? "Mail.Share.Editor" : "Mail.Share.Viewer", sender, itemName, url));
+        mail.Send(person.Email, person.Name, subject, text);
+    }
+
+    /// <summary>The address of an item in the browser below <paramref name="origin"/> (the public address of the host) and MatDrive's base path.</summary>
+    public static string WebAddress(string origin, DriveOptions where, long nodeId, bool folder, bool trashed = false)
+        => origin.TrimEnd('/') + where.At(trashed ? "/drive/trash" : folder ? $"/drive/folder/{nodeId}" : $"/drive/item/{nodeId}");
+
+    /// <summary>The address of a link (<c>/l/&lt;token&gt;</c>) below the public address of the host and MatDrive's base path.</summary>
+    public static string LinkAddress(string origin, DriveOptions where, Guid token) => origin.TrimEnd('/') + where.At($"/l/{token:N}");
 
     public static async Task<bool> SetRoleAsync(MatDriveDb db, Actor actor, long nodeId, long userId, AccessRole role, CancellationToken ct = default)
     {

@@ -62,6 +62,7 @@ public static class StandaloneAppApi
         var group = routes.MapGroup(string.Empty).AllowAnonymous();
         group.AddEndpointFilter(SignInAsync);
         group.MapDriveAppApi();
+        group.MapDriveAppSharing();
         return group;
     }
 

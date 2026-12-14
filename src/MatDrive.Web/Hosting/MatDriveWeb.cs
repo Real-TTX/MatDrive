@@ -33,6 +33,9 @@ public static class MatDriveWeb
         services.TryAddScoped<IOfficeBindings, NoOffice>();
         services.TryAddScoped<IFileOpeners, NoOpeners>();
         services.TryAddSingleton(TimeProvider.System);
+
+        // the passwords of links (the pages of a link, the API for apps): the standalone MatDrive registers it for its accounts too, MatCloud did not
+        services.TryAddSingleton<PasswordService>();
         services.AddScoped<CurrentPerson>();
         services.AddScoped<MenuService>();
         services.AddSingleton<BlobStore>();

@@ -41,7 +41,7 @@ public sealed class AppApiContractTests
         Assert.Equal(["folder", "ancestors", "items", "total", "offset", "limit"], Names(new AppListing(item, [], [], 0, 0, 1)));
         Assert.Equal(["items", "total", "offset", "limit"], Names(new AppItemPage([], 0, 0, 1)));
         Assert.Equal(["id", "size", "received", "chunkBytes", "expiresAt"], Names(new AppUploadState(Guid.Empty, 1, 0, 1, DateTimeOffset.UnixEpoch)));
-        Assert.Equal(["id", "number", "size", "eTag", "sha256", "createdAt", "source", "app", "isCurrent"],
+        Assert.Equal(["id", "number", "size", "eTag", "sha256", "createdAt", "source", "app", "isCurrent", "keepForever"],
             Names(new AppVersion(1, 1, 1, "\"1\"", "s", DateTimeOffset.UnixEpoch, "Web", "write", true)));
         Assert.Equal(["itemId", "versions"], Names(new AppVersionList(1, [])));
         Assert.Equal(["usedBytes", "quotaBytes", "trashBytes", "olderVersionsBytes", "maxFileBytes", "maxSimpleUploadBytes", "chunkBytes"],
@@ -60,6 +60,26 @@ public sealed class AppApiContractTests
         Assert.Equal(["id", "removed", "item"], Names(new AppChange(1, true, null)));
         Assert.Equal(System.Text.Json.JsonValueKind.Null, Element(new AppChange(1, true, null)).GetProperty("item").ValueKind);
         Assert.Equal(["changed", "cursor"], Names(new AppChangesWait(true, "4711")));
+
+        // contract 1.34.0: the address of an item in the browser, more of a version, sharing
+        Assert.Equal("https://x/drive/item/1", Element(item with { WebUrl = "https://x/drive/item/1" }).GetProperty("webUrl").GetString());
+        Assert.Equal(["id", "number", "size", "eTag", "sha256", "createdAt", "source", "app", "isCurrent", "modifiedAt", "origin", "createdBy", "keepForever"],
+            Names(new AppVersion(1, 1, 1, "\"1\"", "s", DateTimeOffset.UnixEpoch, "Web", "write", true, DateTimeOffset.UnixEpoch, "app", "Anna", false)));
+        var link = new AppLink(1, "https://x/l/abc", true, DateTimeOffset.UnixEpoch, true, true, "n", 2, 3, DateTimeOffset.UnixEpoch);
+        Assert.Equal(["id", "url", "hasPassword", "expiresAt", "allowUpload", "allowDownload", "note", "visits", "downloads", "createdAt"], Names(link));
+        var person = new AppSharePerson(4, "bert@example.com", "Bert", AppShareRole.Editor, DateTimeOffset.UnixEpoch);
+        Assert.Equal(["id", "email", "name", "role", "createdAt"], Names(person));
+        Assert.Equal("Editor", Element(person).GetProperty("role").GetString());
+        Assert.Equal(["webUrl", "links", "people", "canShare"], Names(new AppShares("https://x/drive/item/1", [link], [person], true)));
+        Assert.Equal(["password", "removePassword", "expiresAt", "allowUpload", "allowDownload", "note"], Names(new AppLinkRequest("secret", false, DateTimeOffset.UnixEpoch, true, true, "n")));
+        Assert.Equal(["email", "role"], Names(new AppShareRequest("bert@example.com", AppShareRole.Viewer)));
+        Assert.Equal(["role"], Names(new AppShareRoleRequest(AppShareRole.Editor)));
+        var asked = JsonSerializer.Deserialize<AppShareRequest>("""{"email":"bert@example.com","role":"Editor"}""", AppApi.Json)!;
+        Assert.Equal(AppShareRole.Editor, asked.Role);
+        var linkAsked = JsonSerializer.Deserialize<AppLinkRequest>("""{"expiresAt":"2030-01-31T22:59:59Z"}""", AppApi.Json)!;
+        Assert.Equal((true, false, (string?)null), (linkAsked.AllowDownload, linkAsked.AllowUpload, linkAsked.Password));
+        Assert.Equal(("/api/v1/drive/items/7/shares", "/api/v1/drive/items/7/links", "/api/v1/drive/items/7/links/3", "/api/v1/drive/items/7/people", "/api/v1/drive/items/7/people/4"),
+            (AppApi.Shares(7), AppApi.Links(7), AppApi.Link(7, 3), AppApi.People(7), AppApi.Person(7, 4)));
     }
 
     private static JsonElement Element<T>(T value) => JsonSerializer.SerializeToElement(value, AppApi.Json);

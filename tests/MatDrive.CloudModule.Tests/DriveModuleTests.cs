@@ -171,6 +171,78 @@ public sealed class DriveModuleTests
         }
     }
 
+    [DbFact]
+    public async Task Sharing_is_for_MatDrives_own_devices_finds_people_by_their_sign_in_name_and_names_MatClouds_addresses()
+    {
+        var connection = await TestDb.CreateAsync();
+        var data = Directory.CreateTempSubdirectory("matdrive-module-").FullName;
+        try
+        {
+            var cloud = new FakeCloud(connection, data);
+            var dora = cloud.Add(21, "Dora");
+            var emil = cloud.Add(22, "Emil");
+            var module = new DriveModule();
+            await using var app = await cloud.StartAsync(module);
+            using var client = app.GetTestClient();
+
+            cloud.Current = new Actor(dora.Id, false, 70, "DORA-PC", "drive");
+            using var created = await client.PostAsync(AppApi.Folders, JsonContent.Create(new AppFolderRequest(null, "Urlaub"), options: AppApi.Json));
+            var folder = (await created.Content.ReadFromJsonAsync<AppItem>(AppApi.Json))!;
+
+            // the addresses are MatCloud's: its public address and /Drive
+            var item = (await client.GetFromJsonAsync<AppItem>(AppApi.Item(folder.Id), AppApi.Json))!;
+            Assert.Equal($"https://cloud.example.com/Drive/drive/folder/{folder.Id}", item.WebUrl);
+            using (var link = await client.PostAsync(AppApi.Links(folder.Id), JsonContent.Create(new AppLinkRequest("geheim1"), options: AppApi.Json)))
+            {
+                Assert.Equal(HttpStatusCode.Created, link.StatusCode);
+                Assert.Matches("^https://cloud\\.example\\.com/Drive/l/[0-9a-f]{32}$", (await link.Content.ReadFromJsonAsync<AppLink>(AppApi.Json))!.Url);
+            }
+
+            // a person by the sign-in name; nobody of that name: 404
+            using (var person = await client.PostAsync(AppApi.People(folder.Id), JsonContent.Create(new AppShareRequest(emil.SignInName, AppShareRole.Editor), options: AppApi.Json)))
+            {
+                Assert.Equal(HttpStatusCode.Created, person.StatusCode);
+                Assert.Equal(("Emil", AppShareRole.Editor), (await person.Content.ReadFromJsonAsync<AppSharePerson>(AppApi.Json)) is { } p ? (p.Name, p.Role) : default);
+            }
+
+            using (var nobody = await client.PostAsync(AppApi.People(folder.Id), JsonContent.Create(new AppShareRequest("niemand@example.com"), options: AppApi.Json)))
+            {
+                Assert.Equal(HttpStatusCode.NotFound, nobody.StatusCode);
+            }
+
+            var shares = (await client.GetFromJsonAsync<AppShares>(AppApi.Shares(folder.Id), AppApi.Json))!;
+            Assert.Equal((1, 1, item.WebUrl), (shares.Links.Count, shares.People.Count, shares.WebUrl));
+
+            // an office app (a guest of the Drive) opens and saves, it does not share; another app does not get in at all
+            foreach (var guest in new[] { "write", "clip" })
+            {
+                cloud.Current = new Actor(dora.Id, false, 71, "DORA-PC", guest);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(AppApi.Shares(folder.Id))).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(AppApi.Links(folder.Id), JsonContent.Create(new AppLinkRequest(), options: AppApi.Json))).StatusCode);
+            }
+
+            cloud.Current = new Actor(dora.Id, false, 71, "DORA-PC", "write");
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(AppApi.Item(folder.Id))).StatusCode);
+
+            // Emil's device: Dora's folder is not in his drive
+            cloud.Current = new Actor(emil.Id, false, 72, "EMIL-PC", "drive");
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(AppApi.Shares(folder.Id))).StatusCode);
+
+            // the pages of a link find the passwords of links in MatCloud too
+            Assert.NotNull(app.Services.GetService<MatDrive.Services.PasswordService>());
+
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MatDriveDb>();
+            Assert.Contains(await db.Activities.AsNoTracking().Where(a => a.UserId == dora.Id && a.Action == "share").Select(a => a.Detail).ToListAsync(),
+                d => d == "Emil · Editor · DORA-PC");
+        }
+        finally
+        {
+            await TestDb.DropAsync(connection);
+            Directory.Delete(data, recursive: true);
+        }
+    }
+
     /// <summary>MatCloud's old Drive as its migration made it (the columns the move reads), with Anna's drive: a folder, a document with two versions, an item in the trash.</summary>
     private static async Task<(string Sha1, string Sha2)> OldDriveAsync(FakeCloud cloud)
     {

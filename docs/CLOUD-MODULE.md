@@ -104,6 +104,19 @@ links, activity, versions, editor and search on (they cost nothing); storage loc
   `{"status":"pending"}`, 200 `{"status":"done","email","name","appPassword"}` (once: the app password "MatDrive · PC-TERMINAL" is made at this poll and replaces
   an older one of that name), 403 `{"status":"refused"}`, 410 `{"status":"expired"}` (also unknown or fetched already). `GET /api/v1/drive/info` (anonymous) →
   `{"product":"MatDrive","version","deviceSignIn":true}`. The table `public."DeviceLink"` keeps only the hash of the device code.
+- **Sharing and more of the versions** (MatDrive.Module 1.5.0, MatCloud's contract 1.34.0), for "Freigeben" and "Versionen" of MatDrive Desktop (MatDriveDesktop
+  `docs/DESIGN.md`, "Sharing and versions (server)"), in `MatDrive.Web` (`AppApiEndpoints.MapDriveAppSharing`, business layer `Services/Files/AppSharing.cs` over
+  `ShareService`): `GET /api/v1/drive/items/{id}/shares` → `{"webUrl","links":[AppLink],"people":[AppSharePerson],"canShare"}`; `POST …/items/{id}/links`
+  `AppLinkRequest {password?, removePassword, expiresAt?, allowUpload, allowDownload, note?}` → 201 `AppLink {id, url, hasPassword, expiresAt, allowUpload,
+  allowDownload, note, visits, downloads, createdAt}`, `PUT …/links/{linkId}` (the whole state; a password left out stays), `DELETE` → 204; `POST …/items/{id}/people`
+  `{"email","role":"Viewer"|"Editor"}` → 201 `AppSharePerson {id (the sharing), email, name, role, createdAt}` (the host finds the person: the exact address standalone,
+  the sign-in name in MatCloud; 404 nobody, 409 shared already, 400 the person themselves), `PUT …/people/{shareId}` `{"role"}`, `DELETE` → 204. Only items of the
+  person's own drive outside the trash (404 otherwise, as the browser), the mail of the browser (`ShareService.TellAsync`, MatSMTP when configured), the activity of
+  every route of the API marked with the device (`ActivityLog.From`). Its own group: MatCloud maps it with `ForApp(routes, "drive", guests: false)` – the office
+  apps open and save but do not share (403) –, the standalone MatDrive for every app password. `GET …/items/{id}` also answers `webUrl` (folder → explorer, file →
+  its page, a folder in the trash → the trash; MatCloud: its public address + `/Drive`). A version also says `modifiedAt` (a merged save moves it), `origin`
+  (`upload`, `app`, `webdav`, `office`, `editor`, `restore`, `copy`), `createdBy` (the person's name) and `keepForever`; the bytes of a version carry
+  `Last-Modified` = `modifiedAt`. `PasswordService` is now registered by `AddMatDriveWeb` (MatCloud lacked it for the pages of a link).
 - **Later, in the same contract**: shared drives and items shared with the person (a `driveId` on the lists, `GET …/drives`) are additions with a new minor of
   the contract; a client without them sees My Drive as today.
 - **Finding out**: nothing to find out – the routes are the same before and after the switch.

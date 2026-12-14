@@ -63,11 +63,12 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
                              IFileOpeners (the apps of the host that open a file and make new ones: MatCloud's file handlers; NoOpeners standalone; Pages/Drive/Open =
                              /drive/open/{id}; "New" › "Neues Dokument" = POST /live/drive/opener/new: FileService.CreateEmptyAsync, then the app's address)
   Api/                       the API for apps /api/v1/drive (MatCloud's DriveContract on the wire): AppApiContract (types), AppApiEndpoints (MapDriveAppApi on a
-                             group the host guards)
-  Data/                      Entities.cs (Person, DriveSetting, Drive, DriveMember, Node, NodeVersion (+Device, App), NodeShare, ShareLink, NodeStar, NodeVisit (+App),
-                             Activity, StorageLocation(+Access), UploadSession), MatDriveDb.cs (schema matdrive), Migrations/ (Initial, AppApi …)
+                             group the host guards; also the feed of changes /changes + /changes/wait, MatCloud contract 1.33.0)
+  Data/                      Entities.cs (Person, DriveSetting, Drive, DriveMember, Node (+ChangeSeq/ChangeDate: the trigger Node_Change), NodeTombstone, NodeVersion (+Device, App), NodeShare, ShareLink, NodeStar, NodeVisit (+App),
+                             Activity, StorageLocation(+Access), UploadSession), MatDriveDb.cs (schema matdrive), Migrations/ (Initial, AppApi, Import, ChangeFeed: sequence NodeChangeSeq + the triggers)
   Services/Files/ … Office/ Locations/ WebDav/ (as below), PeopleService (people copied from the host), PersonDataService (GDPR part), DriveSettings,
-                             Files/AppItems (business layer of the API for apps), NameRules, Saves (device + app of a save), DriveHousekeeping (clean-up, numbers, usage)
+                             Files/AppItems (business layer of the API for apps), Files/AppChanges (the feed: cursor "settled:delivered", settle 5 s,
+                             tombstones 90 days, reset; the wait every 2 s) + DriveSignals (a save wakes the waits of its drive), NameRules, Saves (device + app of a save), DriveHousekeeping (clean-up, numbers, usage)
   Services/Import/           DriveImportService: the move of another drive's rows with their ids (hard links of the bytes, once per source and person: table Import)
   Pages/                     Drive/, Drives/, Public/, Locations/, Office/, Admin/Locations, Admin/Activity, Shared/_Drive* partials, _MatDriveHead, _MatDriveShell
                              (#md-shell data-matdrive-base, menu New, texts, drive.js), _MatDriveMenu, _MatDriveLayout (inside IDriveHost.Layout: the head, the
@@ -78,8 +79,9 @@ src/MatDrive.CloudModule     THE ADAPTER for MatCloud (package): DriveModule (ap
                              (IDriveHost on the SDK), DriveEdge, DriveMove + DriveStart (the move of MatCloud's old Drive), DriveRedirects, Pages/Shared/_DriveCloudMenu
 tests/MatDrive.CloudModule.Tests  the adapter in a fake MatCloud (FakeCloud: the SDK's host services, TestServer)
 src/MatDrive                 THE STANDALONE SHELL (deployable): Hosting/StandaloneDriveHost (IDriveHost, ShellOfficeBindings, StandaloneDavSignIn),
-                             Hosting/StandaloneAppApi (the API for apps behind HTTP Basic + app password, X-Device-Name, X-App), AppDbContext (User, UserSession,
-                             AppPassword, SystemSetting; migration MoveToMatdrive), accounts, administration, MatPlatform, the layout
+                             Hosting/StandaloneAppApi (the API for apps behind HTTP Basic + app password, X-Device-Name, X-App; anonymous
+                             device/start + device/poll + /api/v1/drive/info, rate limit appsignin), AppDbContext (User, UserSession,
+                             AppPassword, SystemSetting, DeviceLink (public); migrations MoveToMatdrive, DeviceLink), accounts, administration, MatPlatform, the layout
 
 (older map, the folders as they were before the split – the product's folders now live in src/MatDrive.Web)
 src/MatDrive
@@ -109,7 +111,8 @@ src/MatDrive
   Services/WebDav/           the WebDAV server at /dav/ (RFC 4918, class 1 and 2): WebDavEndpoints (AddWebDav, MapWebDav), WebDavHandler (.Read: GET/HEAD, PROPFIND,
                              PROPPATCH; .Write: PUT, DELETE, MKCOL, COPY/MOVE, LOCK/UNLOCK), DavStore (the tree over the business layer), DavAuthenticator (Basic),
                              DavLockManager (locks in memory), DavPath (paths, hrefs, Destination), DavIfHeader, DavXml (bodies, DavProperties, DavMultiStatus)
-  Services/Accounts/         Profiles, UserAdmin, AppPasswords (WebDAV passwords: shown once, hashed)
+  Services/Accounts/         Profiles, UserAdmin, AppPasswords (WebDAV passwords: shown once, hashed), DeviceSignIn (the browser sign-in of a device:
+                             code, /Account/Apps/Link, app password "MatDrive · <device>" handed out once at the poll)
   Services/Mail/MailService  MatSMTP through MailKit, queued in the background; off unless MATSMTP_HOST is set
   Services/Auth/             CurrentUser, PasswordService, SessionService (sessions in the DB), AccountService, ExternalSignInService (MatIdentity), AccountDataService (GDPR export/erase)
   Services/                  AppMenus (the menus of MatDrive in a shell's bar: MatOS shows them in its status bar while MatDrive's window is in front; _Layout writes them
@@ -152,6 +155,12 @@ trash. Everything goes through the business layer (`DriveAccess` decides: a view
 and `Overwrite: T` go into the trash, saves of one person within 2 minutes are one version. Locks live in memory (`DavLockManager`: at most an hour, 500 a person, gone with a
 restart; a LOCK on a free name makes an empty file). The quota answers 507 (before the bytes when the length is announced), the upload limit 413. PROPFIND: depth 0 or 1, one
 query for the children; PROPPATCH is answered, not stored. The Windows Explorer sends Basic only over HTTPS (or with `BasicAuthLevel=2`); `git push` over http is a client for tests.
+
+**Feed of changes** (`/api/v1/drive/changes`, `/changes/wait`; docs/CLOUD-MODULE.md section 4, MatDriveDesktop `docs/DESIGN.md`): the change numbers come only from the
+database (sequence `NodeChangeSeq`, trigger `Node_Change` on every insert/update of `Node`, tombstones from `Node_Tombstone` and a changed `DriveId`); never set
+`ChangeSeq`/`ChangeDate` in code, never hard-delete or move nodes around the triggers (`session_replication_role`, `DISABLE TRIGGER`). A cursor never passes a
+change younger than `DriveOptions.ChangeSettle`; the housekeeping purges tombstones after 90 days and raises `Setting.ChangeHorizon`. Tests: `AppChangesTests`
+(HTTP, settle 0 through the fixture `SyncServer`), `AppChangesSettleTests` (business layer, the settle time), `DriveChangesTests` (MatCloud's guard).
 
 **Storage locations** (`/locations/{id}`, administration `/Admin/Locations`): folders of the server (below `StorageRoot`, default `/storage`: the bind mounts of the NAS;
 never the data folder) and shares (SMB, SFTP, FTP, WebDAV), browsed live: their files are not in the database. Who may: everyone with a role (Viewer/Editor) or the people

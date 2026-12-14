@@ -72,7 +72,7 @@ links, activity, versions, editor and search on (they cost nothing); storage loc
 **Recommended (and done): MatDrive's module answers MatCloud's `DriveContract` under `/api/v1/drive/…`, the apps stay as they are.**
 
 - `MatDrive.Web` maps the routes of the contract with its own types (`MatDrive.Api.AppApi`, `AppItem` …: the product references nothing of MatCloud); the
-  JSON names, the enums by name, the limits and the status codes are the contract's, and `AppApiContractTests` holds them against the contract of 12.12.
+  JSON names, the enums by name, the limits and the status codes are the contract's, and `AppApiContractTests` holds them against the contract of 12.12. (and the feed of contract 1.33.0, 14.12.).
 - The host guards the group and names the actor: MatCloud's adapter with `IDeviceRoutes.ForApp(routes, "drive", guests: true)` and `ActorOf(http)` →
   `DriveActor(account, …, Channel: Device, DeviceName, App)`; the standalone MatDrive with HTTP Basic and an app password (`X-Device-Name`, `X-App`), so an app
   can open a standalone MatDrive too.
@@ -80,6 +80,30 @@ links, activity, versions, editor and search on (they cost nothing); storage loc
   cannot hold teams; MatDrive had none, and `DriveContract` is a tested API of items with ids and ETags that four repositories (ThixOffice with ThixWrite,
   ThixCalc, ThixShow and ThixMail, ThixPdf, ThixShot, ThixSync) speak through a copy of `MatCloud.Contract`. Moving them costs four releases and buys nothing.
 - **Ids and ETags stay** (section 5): the move keeps every item's id and every version's id, so an app keeps its open documents, its ETags and its places.
+- **The feed of changes** (MatDrive.Module 1.4.0, MatCloud's contract 1.33.0: `DriveContract.Changes`, `ChangesWait`, `DriveChangePage`, `DriveChange`,
+  `DriveChangesWait`), for MatDrive Desktop (MatDriveDesktop `docs/DESIGN.md`), in `MatDrive.Web`, so both hosts serve it:
+  - `GET /api/v1/drive/changes?cursor=&limit=` (limit 1–1000, default 500) → `{"cursor":"4711","hasMore":false,"reset":false,"changes":[{"id":12,"removed":false,
+    "item":{…AppItem…}},{"id":13,"removed":true,"item":null}]}`. The person's own drive only (what `items` lists from the top). Every node carries a change
+    number (`Node.ChangeSeq` from the sequence `matdrive."NodeChangeSeq"`, set by the trigger `Node_Change` BEFORE INSERT OR UPDATE, so bulk updates and WebDAV
+    count; `Node.ChangeDate` = the database's clock at that moment); a node that leaves the drive – deleted for good (API, trash emptied by the housekeeping,
+    erasure, a shared drive deleted) or moved into another drive – leaves a row in `matdrive."NodeTombstone"` (trigger `Node_Tombstone` AFTER DELETE and the
+    `DriveId` check of `Node_Change`) with a number of the same sequence. A change is the node's current state in the order of the numbers, every node at most
+    once per page; `removed` = in the trash, deleted, moved out. No cursor or `"0"`: the live tree (no trash, no tombstones). Tombstones stay 90 days
+    (`AppChanges.TombstoneDays`); the housekeeping removes older ones and raises `Setting.ChangeHorizon`: a cursor below it, an unreadable one, or one beyond the
+    sequence (a database restored from a backup) answers `reset: true`, `cursor: "0"`, no changes – the client lists from `0` and removes what it no longer sees.
+  - **Out-of-order commits**: the cursor never passes a change younger than `DriveOptions.ChangeSettle` (5 s): such changes are delivered and delivered again; the
+    cursor then reads `"settled:delivered"` (`"4711:4720"`), an opaque string for the client. A page full of young changes still moves on (one large operation).
+  - `GET /api/v1/drive/changes/wait?cursor=&timeout=` (seconds, 0–90, default 55) → `{"changed":true,"cursor":"<the cursor sent>"}` as soon as there is a change
+    beyond what was delivered (or the young ones settled, so the cursor can move on), else `changed: false` after the timeout. It looks every 2 s (index
+    `IX_Node_DriveId_ChangeSeq`, `IX_NodeTombstone_DriveId_ChangeSeq`) and at once when this process saved a node of the drive (`DriveSignals`, from
+    `MatDriveDb.SaveChanges`); it ends quietly when the client goes away.
+- **The browser sign-in of a standalone MatDrive** (the shell, not the module: MatCloud signs devices in with `/api/v1/devices/link`): anonymous and rate limited
+  (40 a minute per address), outside the HTTP Basic group: `POST /api/v1/drive/device/start` `{"app":"matdrive","deviceName":"PC-TERMINAL"}` →
+  `{"deviceCode","userCode":"WXYZ-1234","verificationUrl":"<public address>/Account/Apps/Link?code=WXYZ-1234","interval":3,"expiresIn":600}`; the person signs in
+  (password or MatIdentity), compares the code and connects the device for their own account; `POST /api/v1/drive/device/poll` `{"deviceCode"}` → 202
+  `{"status":"pending"}`, 200 `{"status":"done","email","name","appPassword"}` (once: the app password "MatDrive · PC-TERMINAL" is made at this poll and replaces
+  an older one of that name), 403 `{"status":"refused"}`, 410 `{"status":"expired"}` (also unknown or fetched already). `GET /api/v1/drive/info` (anonymous) →
+  `{"product":"MatDrive","version","deviceSignIn":true}`. The table `public."DeviceLink"` keeps only the hash of the device code.
 - **Later, in the same contract**: shared drives and items shared with the person (a `driveId` on the lists, `GET …/drives`) are additions with a new minor of
   the contract; a client without them sees My Drive as today.
 - **Finding out**: nothing to find out – the routes are the same before and after the switch.

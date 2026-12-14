@@ -30,6 +30,12 @@ public sealed class DriveOptions
     /// <summary>The storage locations (local folders, SMB, SFTP, FTP, WebDAV) with their pages and administration.</summary>
     public bool Locations { get; set; } = true;
 
+    /// <summary>
+    /// How old a change must be before the cursor of the feed of the API for apps passes it (<c>AppChanges</c>): transactions commit out of order, so a younger change
+    /// is delivered but delivered again next time. 5 seconds.
+    /// </summary>
+    public TimeSpan ChangeSettle { get; set; } = TimeSpan.FromSeconds(5);
+
     /// <summary>The address of a path of MatDrive in this host (<c>/files/1/content</c> → <c>/Drive/files/1/content</c>).</summary>
     public string At(string path) => _prefix + (path.StartsWith('/') ? path : "/" + path);
 

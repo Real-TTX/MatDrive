@@ -16,7 +16,7 @@ public sealed record PersonUsage(long Files, long Bytes, DateTime? LastChange);
 /// <summary>
 /// The housekeeping of the drives and their numbers (the standalone MatDrive runs it every 6 hours, MatCloud with its hourly housekeeping): items that lie in the trash
 /// longer than its days go for good (with their bytes), versions older than the days of the settings go (never the current one, never one marked to keep; 0 days =
-/// keep all), broken uploads go, the used space of every drive is counted again.
+/// keep all), broken uploads go, tombstones of the feed older than 90 days go (AppChanges), the used space of every drive is counted again.
 /// </summary>
 public static class DriveHousekeeping
 {
@@ -59,6 +59,7 @@ public static class DriveHousekeeping
 
         var uploads = await db.UploadSessions.Where(u => u.ExpiresDate < now).ExecuteDeleteAsync(ct);
         uploads += store.CleanTemp();
+        await AppChanges.PurgeTombstonesAsync(db, now, ct);
         await DriveService.RecountAsync(db, ct);
         return new DriveCleanUp(items, versions, uploads);
     }

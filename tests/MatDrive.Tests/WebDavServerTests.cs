@@ -24,7 +24,7 @@ namespace MatDrive.Tests;
 /// The whole app in memory for the WebDAV tests: a database of its own (made and migrated once for the class, dropped at the end) and a folder of its own for the
 /// bytes of the files. Every test makes its own people, so their drives never meet. Only when <c>MATDRIVE_TEST_DB</c> is set.
 /// </summary>
-public sealed class WebDavServer : IAsyncLifetime
+public class WebDavServer : IAsyncLifetime
 {
     private TestDatabase? _database;
     private WebApplicationFactory<Program>? _factory;
@@ -69,9 +69,21 @@ public sealed class WebDavServer : IAsyncLifetime
             web.UseSetting("ConnectionStrings:Default", _connection);
             web.UseSetting("DataDirectory", DataDirectory);
             web.UseSetting("Logging:LogLevel:Default", "Warning");
-            web.ConfigureTestServices(services => services.ConfigureDbContext<MatDriveDb>((_, options) => options.AddInterceptors(Commands)));
+            web.ConfigureTestServices(services =>
+            {
+                services.ConfigureDbContext<MatDriveDb>((_, options) => options.AddInterceptors(Commands));
+                ConfigureServices(services);
+            });
         });
         Client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+    }
+
+    /// <summary>A browser of its own (its own cookies) for the pages behind the sign-in.</summary>
+    public HttpClient NewBrowser() => _factory!.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+
+    /// <summary>What a fixture changes in the app's services (after the app registered them).</summary>
+    protected virtual void ConfigureServices(IServiceCollection services)
+    {
     }
 
     public async Task DisposeAsync()

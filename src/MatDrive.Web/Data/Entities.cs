@@ -152,7 +152,31 @@ public sealed class Node : SoftEntity
     /// <summary>The first characters of a text file (the search looks into them); null for other files.</summary>
     public string? TextContent { get; set; }
 
+    /// <summary>
+    /// The change number of the node's current state (the feed of the API for apps, <c>AppChanges</c>): the database's sequence <c>NodeChangeSeq</c>, set by a trigger
+    /// on every insert and update of the row (also bulk updates and WebDAV), never by the code.
+    /// </summary>
+    public long ChangeSeq { get; set; }
+
+    /// <summary>When the trigger took <see cref="ChangeSeq"/> (the database's clock): the feed does not pass a change younger than a few seconds.</summary>
+    public DateTime ChangeDate { get; set; }
+
     public ICollection<NodeShare> Shares { get; set; } = [];
+}
+
+/// <summary>
+/// A node that left a drive: deleted for good (also by the housekeeping, the erasure of a person, the delete of a shared drive) or moved into another drive. Written by
+/// the trigger of <see cref="Node"/> with a change number of the same sequence, so the feed of the API for apps answers it as <c>removed</c>; kept
+/// <c>AppChanges.TombstoneDays</c> days (<see cref="CreateDate"/> = when it left), then the housekeeping removes it and raises <see cref="DriveSetting.ChangeHorizon"/>.
+/// </summary>
+public sealed class NodeTombstone : Entity
+{
+    public long NodeId { get; set; }
+
+    /// <summary>The drive the node left.</summary>
+    public long DriveId { get; set; }
+
+    public long ChangeSeq { get; set; }
 }
 
 /// <summary>One state of a file. The bytes lie in the data volume under <see cref="BlobId"/> (<c>/data/files/ab/cd/&lt;blob&gt;</c>).</summary>
@@ -455,6 +479,9 @@ public sealed class DriveSetting : Entity
 
     /// <summary>Why the last fetch failed (a code, <c>OfficeService.ProblemText</c>); null after a fetch that worked.</summary>
     public string? OfficeProblem { get; set; }
+
+    /// <summary>The highest change number of a tombstone the housekeeping removed: a cursor of the feed below it may have missed a removal (the feed answers reset).</summary>
+    public long ChangeHorizon { get; set; }
 }
 
 /// <summary>A drive that moved into MatDrive from another store (MatCloud's old Drive: docs/CLOUD-MODULE.md section 5), once per source and person, with its counts.</summary>

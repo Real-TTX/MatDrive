@@ -23,6 +23,8 @@ namespace MatDrive.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("NodeChangeSeq", "matdrive");
+
             modelBuilder.Entity("MatDrive.Data.Activity", b =>
                 {
                     b.Property<long>("Id")
@@ -232,6 +234,9 @@ namespace MatDrive.Data.Migrations
                     b.Property<long>("Id")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("ChangeHorizon")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -282,6 +287,16 @@ namespace MatDrive.Data.Migrations
                         .HasColumnType("bigint");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("ChangeDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("clock_timestamp()");
+
+                    b.Property<long>("ChangeSeq")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValueSql("nextval('matdrive.\"NodeChangeSeq\"')");
 
                     b.Property<string>("Colour")
                         .HasMaxLength(7)
@@ -365,6 +380,8 @@ namespace MatDrive.Data.Migrations
 
                     b.HasIndex("Path");
 
+                    b.HasIndex("DriveId", "ChangeSeq");
+
                     b.HasIndex("DriveId", "InTrash");
 
                     b.HasIndex("DriveId", "ParentId", "Name");
@@ -445,6 +462,44 @@ namespace MatDrive.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("NodeStar", "matdrive");
+                });
+
+            modelBuilder.Entity("MatDrive.Data.NodeTombstone", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ChangeSeq")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DriveId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("NodeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreateDate");
+
+                    b.HasIndex("DriveId", "ChangeSeq");
+
+                    b.ToTable("NodeTombstone", "matdrive");
                 });
 
             modelBuilder.Entity("MatDrive.Data.NodeVersion", b =>

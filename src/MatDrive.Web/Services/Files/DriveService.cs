@@ -97,6 +97,7 @@ public static class DriveService
         var blobs = await db.NodeVersions.Where(v => nodeIds.Contains(v.NodeId)).Select(v => v.BlobId).ToListAsync(ct);
         await db.Nodes.IgnoreQueryFilters().Where(n => n.DriveId == driveId).ExecuteDeleteAsync(ct);
         await db.Drives.Where(d => d.Id == driveId).ExecuteDeleteAsync(ct);
+        await db.NodeTombstones.Where(t => t.DriveId == driveId).ExecuteDeleteAsync(ct); // nobody follows a drive that is gone
         await ActivityLog.WriteAsync(db, userId, "drive", detail: "deleted", target: found.Drive.Name, ct: ct);
         return Outcome<IReadOnlyList<Guid>>.Success(blobs);
     }

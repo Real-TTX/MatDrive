@@ -18,6 +18,10 @@ public sealed class AppApiContractTests
             "/api/v1/drive/trash", "/api/v1/drive/quota", "/api/v1/drive/uploads"],
             [AppApi.Items, AppApi.Files, AppApi.Folders, AppApi.Search, AppApi.Recent, AppApi.Starred, AppApi.TrashList, AppApi.Quota, AppApi.Uploads]);
         Assert.Equal("/api/v1/drive/items/7/content", AppApi.Content(7));
+
+        // the feed of changes (MatCloud contract 1.33.0: DriveContract.Changes, ChangesWait)
+        Assert.Equal(("/api/v1/drive/changes", "/api/v1/drive/changes/wait"), (AppApi.Changes, AppApi.ChangesWait));
+        Assert.Equal((500, 1000, 55, 90, "0"), (AppApi.DefaultChangeLimit, AppApi.MaxChangeLimit, AppApi.DefaultWaitSeconds, AppApi.MaxWaitSeconds, AppApi.StartCursor));
         Assert.Equal((64L * 1024 * 1024, 8 * 1024 * 1024, 16 * 1024 * 1024, 500, 24, "*"),
             (AppApi.MaxSimpleUploadBytes, AppApi.ChunkBytes, AppApi.MaxChunkBytes, AppApi.MaxPageSize, AppApi.UploadHours, AppApi.AnyVersion));
     }
@@ -50,6 +54,12 @@ public sealed class AppApiContractTests
         var request = JsonSerializer.Deserialize<AppUploadRequest>("""{"size":5,"itemId":9,"ifMatch":"\"3\"","onConflict":"Fail"}""", AppApi.Json)!;
         Assert.Equal((5L, 9L, "\"3\"", AppNameConflict.Fail), (request.Size, request.ItemId!.Value, request.IfMatch, request.OnConflict));
         Assert.Equal([AppSort.Name, AppSort.Modified, AppSort.Size, AppSort.Type], Enum.GetValues<AppSort>());
+
+        // the feed: a removed item says "item": null
+        Assert.Equal(["cursor", "hasMore", "reset", "changes"], Names(new AppChangePage("4711", false, false, [])));
+        Assert.Equal(["id", "removed", "item"], Names(new AppChange(1, true, null)));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, Element(new AppChange(1, true, null)).GetProperty("item").ValueKind);
+        Assert.Equal(["changed", "cursor"], Names(new AppChangesWait(true, "4711")));
     }
 
     private static JsonElement Element<T>(T value) => JsonSerializer.SerializeToElement(value, AppApi.Json);

@@ -88,6 +88,47 @@ public sealed class AppPassword : Entity
     public DateTime? LastUsedDate { get; set; }
 }
 
+/// <summary>Where a sign-in of a device in the browser stands (<see cref="DeviceLink"/>).</summary>
+public enum DeviceLinkState
+{
+    /// <summary>The device shows its code and waits for the person.</summary>
+    Pending = 1,
+
+    /// <summary>The person allowed it; the next poll makes the app password and hands it out.</summary>
+    Allowed = 2,
+
+    /// <summary>The person refused it.</summary>
+    Refused = 3,
+
+    /// <summary>The app password was handed out (once).</summary>
+    Done = 4,
+}
+
+/// <summary>
+/// A sign-in of a device in the browser (<c>/api/v1/drive/device/start</c>, the desktop client of MatDrive): the device polls with its secret device code (only its hash
+/// is kept), the person allows the code on <c>/Account/Apps/Link</c>; the poll then makes an app password "MatDrive · &lt;device&gt;" for the person and hands it out once.
+/// </summary>
+public sealed class DeviceLink : Entity
+{
+    /// <summary>SHA-256 of the device code (hex).</summary>
+    public string DeviceCodeHash { get; set; } = string.Empty;
+
+    /// <summary>The code the device shows and the person compares: <c>WXYZ-1234</c>.</summary>
+    public string UserCode { get; set; } = string.Empty;
+
+    /// <summary>The app as it called itself (<c>matdrive</c>).</summary>
+    public string App { get; set; } = string.Empty;
+
+    public string DeviceName { get; set; } = string.Empty;
+
+    public DateTime ExpiresDate { get; set; }
+
+    public DeviceLinkState State { get; set; } = DeviceLinkState.Pending;
+
+    /// <summary>The person who allowed or refused it.</summary>
+    public long? UserId { get; set; }
+}
+
 /// <summary>The few settings of the whole installation (one row, Id 1).</summary>
 public sealed class SystemSetting : Entity
 {

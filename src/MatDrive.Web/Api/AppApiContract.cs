@@ -38,6 +38,15 @@ public static class AppApi
 
     public const string Uploads = Root + "/uploads";
 
+    /// <summary>
+    /// GET ?cursor=&amp;limit=: the feed of changes of the person's drive since a cursor → <see cref="AppChangePage"/> (no cursor or <c>0</c>: the whole live tree).
+    /// The cursor is a string to keep as it is (<c>"4711"</c>, also <c>"4711:4720"</c> while the last changes are younger than a few seconds).
+    /// </summary>
+    public const string Changes = Root + "/changes";
+
+    /// <summary>GET ?cursor=&amp;timeout=: waits until there is a change beyond the cursor (or the timeout, in seconds) → <see cref="AppChangesWait"/>.</summary>
+    public const string ChangesWait = Changes + "/wait";
+
     public static string Item(long id) => $"{Items}/{id}";
 
     public static string Content(long id) => $"{Item(id)}/content";
@@ -59,6 +68,21 @@ public static class AppApi
 
     /// <summary>The value of If-Match that overwrites whatever is there.</summary>
     public const string AnyVersion = "*";
+
+    /// <summary>The changes of one page of <see cref="Changes"/> when the app names no limit.</summary>
+    public const int DefaultChangeLimit = 500;
+
+    /// <summary>The most changes one page of <see cref="Changes"/> carries.</summary>
+    public const int MaxChangeLimit = 1000;
+
+    /// <summary>The seconds <see cref="ChangesWait"/> waits when the app names no timeout.</summary>
+    public const int DefaultWaitSeconds = 55;
+
+    /// <summary>The longest wait of <see cref="ChangesWait"/> (seconds).</summary>
+    public const int MaxWaitSeconds = 90;
+
+    /// <summary>The cursor of the feed that starts from the beginning (a full listing of the live tree).</summary>
+    public const string StartCursor = "0";
 
     /// <summary>The JSON of the API: camelCase, nulls left out, enums by name (as MatCloud's contract).</summary>
     public static readonly JsonSerializerOptions Json = CreateJson();
@@ -168,3 +192,19 @@ public sealed record AppQuota(long UsedBytes, long? QuotaBytes, long TrashBytes,
 
 /// <summary>The body of an error: the message, the field, and with 409 and 412 the item as it is now.</summary>
 public sealed record AppConflict(string Message, string? Field, AppItem? Current);
+
+/// <summary>
+/// One change of the feed: the item as it is now (<see cref="Removed"/> false), or gone from the person's drive (true: in the trash, deleted for good, moved out of
+/// the drive; <see cref="Item"/> null, written as <c>null</c>).
+/// </summary>
+public sealed record AppChange(long Id, bool Removed, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] AppItem? Item);
+
+/// <summary>
+/// One page of the feed (<see cref="AppApi.Changes"/>): the changes after the cursor in the order of their numbers, every item at most once (its latest state). The app
+/// keeps <see cref="Cursor"/> for the next call and calls again at once while <see cref="HasMore"/>. <see cref="Reset"/>: the cursor is too old (or unknown) – list
+/// from <see cref="AppApi.StartCursor"/> again and remove what is no longer there (<see cref="Cursor"/> is then <c>"0"</c>, <see cref="Changes"/> empty).
+/// </summary>
+public sealed record AppChangePage(string Cursor, bool HasMore, bool Reset, IReadOnlyList<AppChange> Changes);
+
+/// <summary>The answer of <see cref="AppApi.ChangesWait"/>: whether there is something to fetch with <see cref="Cursor"/> (the cursor the app sent).</summary>
+public sealed record AppChangesWait(bool Changed, string Cursor);

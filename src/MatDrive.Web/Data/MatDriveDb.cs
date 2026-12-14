@@ -54,9 +54,15 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
 
     public DbSet<DriveImport> Imports => Set<DriveImport>();
 
+    public DbSet<NodeTombstone> NodeTombstones => Set<NodeTombstone>();
+
+    /// <summary>The sequence of the change numbers of the nodes and their tombstones (<see cref="Node.ChangeSeq"/>; the trigger of the migration ChangeFeed takes them).</summary>
+    public const string ChangeSequence = "NodeChangeSeq";
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.HasDefaultSchema(Schema);
+        b.HasSequence<long>(ChangeSequence, Schema);
 
         b.Entity<Person>(e =>
         {
@@ -105,6 +111,11 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
             e.HasIndex(x => x.Path);
             e.HasIndex(x => x.OwnerId);
             e.HasIndex(x => new { x.DriveId, x.InTrash });
+            e.HasIndex(x => new { x.DriveId, x.ChangeSeq });
+
+            // set by the trigger on every insert and update (bulk updates too), read back after a save, never written by the code
+            e.Property(x => x.ChangeSeq).HasDefaultValueSql($"nextval('{Schema}.\"{ChangeSequence}\"')").ValueGeneratedOnAddOrUpdate();
+            e.Property(x => x.ChangeDate).HasDefaultValueSql("clock_timestamp()").ValueGeneratedOnAddOrUpdate();
             e.HasOne(x => x.Drive).WithMany().HasForeignKey(x => x.DriveId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.NoAction);
             e.Property(x => x.Name).HasMaxLength(255);
@@ -207,6 +218,13 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
             e.Property(x => x.Source).HasMaxLength(40);
         });
 
+        b.Entity<NodeTombstone>(e =>
+        {
+            e.ToTable("NodeTombstone");
+            e.HasIndex(x => new { x.DriveId, x.ChangeSeq });
+            e.HasIndex(x => x.CreateDate);
+        });
+
         b.Entity<UploadSession>(e =>
         {
             e.ToTable("UploadSession");
@@ -221,13 +239,38 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         Stamp();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        var drives = ChangedDrives();
+        var saved = base.SaveChanges(acceptAllChangesOnSuccess);
+        Services.Files.DriveSignals.Notify(drives);
+        return saved;
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         Stamp();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var drives = ChangedDrives();
+        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        Services.Files.DriveSignals.Notify(drives);
+        return saved;
+    }
+
+    /// <summary>The drives whose nodes this save changes (the waits of the feed of these drives look at once, <see cref="Services.Files.DriveSignals"/>).</summary>
+    private List<long> ChangedDrives()
+    {
+        var drives = new List<long>();
+        foreach (var entry in ChangeTracker.Entries<Node>())
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            {
+                drives.Add(entry.Entity.DriveId);
+                if (entry.State == EntityState.Modified && entry.Property(x => x.DriveId).OriginalValue is var before && before != entry.Entity.DriveId)
+                {
+                    drives.Add(before);
+                }
+            }
+        }
+
+        return drives;
     }
 
     /// <summary>Fills the audit columns, and turns the delete of a soft record into UpdateState 0.</summary>

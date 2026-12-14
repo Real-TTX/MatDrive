@@ -73,6 +73,7 @@ public sealed class DriveModule : ICloudModule
                 FilesDirectory = folder,
                 DataDirectory = Path.GetDirectoryName(Path.GetFullPath(folder)) ?? folder,
                 StorageRoot = configured.StorageRoot,
+                ChangeSettle = configured.ChangeSettle,
             };
         }));
 

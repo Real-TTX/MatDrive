@@ -164,6 +164,13 @@ in resumable pieces, versions, the space. It is the same API as the Drive of Mat
 HTTP Basic with the e-mail address and an app password; `X-Device-Name` and `X-App` name the device and the app a version is saved from. See
 [docs/CLOUD-MODULE.md](docs/CLOUD-MODULE.md).
 
+**Desktop sync (MatDrive Desktop).** A sync client follows *My Drive* through the **feed of changes**: `GET /api/v1/drive/changes?cursor=` answers what changed
+since its cursor (the live tree from `0`, then every rename, move, new version, trash, restore and delete, page by page, `reset` for a cursor that is too old)
+and `GET /api/v1/drive/changes/wait?cursor=&timeout=` waits until there is something new (the client keeps one such request open). It does not need an app
+password typed by hand: the client signs in **in the browser** – it shows a code, you open *Account → App passwords → Connect an app*
+(`/Account/Apps/Link`, the client opens it for you), compare the code and click *Connect*; the client gets its own app password "MatDrive · &lt;computer&gt;",
+which you revoke under *App passwords* like any other.
+
 ## MatDrive in MatCloud
 
 MatDrive is the core product of MatCloud's Drive module (MatDesign `docs/PRODUCT-MODULES.md`): the product is the Razor class library

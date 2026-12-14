@@ -77,6 +77,7 @@ public static class PersonDataService
             // the personal drive with everything in it, then the person (memberships, shares and access to storage locations go with them)
             await db.Nodes.IgnoreQueryFilters().Where(n => drives.Contains(n.DriveId)).ExecuteDeleteAsync(ct);
             await db.Drives.IgnoreQueryFilters().Where(d => drives.Contains(d.Id)).ExecuteDeleteAsync(ct);
+            await db.NodeTombstones.Where(t => drives.Contains(t.DriveId)).ExecuteDeleteAsync(ct); // nobody follows a drive that is gone
             await db.People.Where(p => p.Id == personId).ExecuteDeleteAsync(ct);
             await tx.CommitAsync(ct);
         }

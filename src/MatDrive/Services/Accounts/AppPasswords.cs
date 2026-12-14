@@ -14,6 +14,9 @@ public sealed record AppPasswordRow(long Id, string Name, string Prefix, DateTim
 /// </summary>
 public static class AppPasswords
 {
+    /// <summary>The most app passwords one person keeps.</summary>
+    public const int MaxPerPerson = 50;
+
     public static async Task<IReadOnlyList<AppPasswordRow>> ListAsync(AppDbContext db, long userId, CancellationToken ct = default)
         => await db.AppPasswords.AsNoTracking().Where(p => p.UserId == userId).OrderByDescending(p => p.CreateDate)
             .Select(p => new AppPasswordRow(p.Id, p.Name, p.Prefix, p.CreateDate, p.LastUsedDate)).ToListAsync(ct);
@@ -27,7 +30,7 @@ public static class AppPasswords
             return Outcome<string>.Fail(Text.T("Common.NameRequired"));
         }
 
-        if (await db.AppPasswords.CountAsync(p => p.UserId == userId, ct) >= 50)
+        if (await db.AppPasswords.CountAsync(p => p.UserId == userId, ct) >= MaxPerPerson)
         {
             return Outcome<string>.Fail(Text.T("AppPasswords.TooMany"));
         }

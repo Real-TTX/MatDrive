@@ -28,9 +28,9 @@ public sealed class MoveToMatdriveTests
         var difference = string.Join('\n', expected.Except(actual).Select(l => "- " + l).Concat(actual.Except(expected).Select(l => "+ " + l)));
         Assert.True(difference.Length == 0, "The moved schema differs from Initial (- Initial, + moved):\n" + difference);
 
-        // the shell keeps only its accounts in public, the product's history lives in its schema
+        // the shell keeps only its accounts (and the sign-ins of devices) in public, the product's history lives in its schema
         var publicTables = await ListAsync(moved.Connection, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1");
-        Assert.Equal(["AppPassword", "SystemSetting", "User", "UserSession", "__EFMigrationsHistory"], publicTables);
+        Assert.Equal(["AppPassword", "DeviceLink", "SystemSetting", "User", "UserSession", "__EFMigrationsHistory"], publicTables);
         Assert.Equal([MoveToMatdrive.ProductInitial, .. LaterProductMigrations()], await ListAsync(moved.Connection, "SELECT \"MigrationId\" FROM matdrive.\"__EFMigrationsHistory\" ORDER BY 1"));
     }
 

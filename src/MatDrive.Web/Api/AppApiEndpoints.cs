@@ -35,6 +35,21 @@ public static class AppApiEndpoints
             Json(await AppItems.TrashAsync(db, ActorOf(http), offset ?? 0, limit ?? 200, http.RequestAborted)));
         api.MapGet(AppApi.Quota, async (HttpContext http, MatDriveDb db) => Json(await AppItems.QuotaAsync(db, ActorOf(http), http.RequestAborted)));
 
+        // the feed of changes and the wait for the next one (a desktop client keeps one wait open all the time)
+        api.MapGet(AppApi.Changes, async (HttpContext http, MatDriveDb db, DriveOptions options, string? cursor, int? limit) =>
+            Json(await AppChanges.ChangesAsync(db, ActorOf(http), cursor, limit ?? AppApi.DefaultChangeLimit, options.ChangeSettle, http.RequestAborted)));
+        api.MapGet(AppApi.ChangesWait, async (HttpContext http, MatDriveDb db, DriveOptions options, string? cursor, int? timeout) =>
+        {
+            try
+            {
+                return Json(await AppChanges.WaitAsync(db, ActorOf(http), cursor, timeout ?? AppApi.DefaultWaitSeconds, options.ChangeSettle, http.RequestAborted));
+            }
+            catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+            {
+                return Results.Empty; // the app went away
+            }
+        });
+
         api.MapPost(AppApi.Folders, async (HttpContext http, MatDriveDb db) =>
             await BodyAsync<AppFolderRequest>(http) is not { } request ? BadBody() : Answer(await AppItems.CreateFolderAsync(db, ActorOf(http), request.ParentId, request.Name, http.RequestAborted), StatusCodes.Status201Created));
         api.MapPost(AppApi.Items + "/{id:long}/rename", async (HttpContext http, MatDriveDb db, long id) =>

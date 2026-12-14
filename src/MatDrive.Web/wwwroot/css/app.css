@@ -44,6 +44,9 @@
 .md-copyrow { display: flex; gap: var(--mat-space-2); align-items: stretch; }
 .md-copyrow .mat-input { flex: 1 1 auto; min-width: 0; }
 
+/* the code a device shows while it signs in (/Account/Apps/Link): large enough to compare at a glance */
+.md-device-code { margin: 0 0 var(--mat-space-3); font-family: var(--mat-mono); font-size: 1.75rem; font-weight: 600; letter-spacing: .12em; }
+
 /* the version in the menu is a link to the About page: it looks like the text it was */
 .mat-nav__version a { color: inherit; text-decoration: none; }
 .mat-nav__version a:hover, .mat-nav__version a:focus-visible { color: var(--mat-accent-text); text-decoration: underline; }

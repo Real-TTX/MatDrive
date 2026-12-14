@@ -28,6 +28,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Current
 
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
+    public DbSet<DeviceLink> DeviceLinks => Set<DeviceLink>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<User>(e =>
@@ -66,6 +68,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Current
             e.Property(x => x.Name).HasMaxLength(80);
             e.Property(x => x.Hash).HasMaxLength(64);
             e.Property(x => x.Prefix).HasMaxLength(16);
+        });
+
+        b.Entity<DeviceLink>(e =>
+        {
+            // in public by name: the database user of the compose files is called matdrive, so an unnamed schema would be the product's
+            e.ToTable("DeviceLink", "public");
+            e.HasIndex(x => x.DeviceCodeHash).IsUnique();
+            e.HasIndex(x => x.UserCode);
+            e.Property(x => x.DeviceCodeHash).HasMaxLength(64);
+            e.Property(x => x.UserCode).HasMaxLength(9);
+            e.Property(x => x.App).HasMaxLength(40);
+            e.Property(x => x.DeviceName).HasMaxLength(60);
         });
 
         b.Entity<SystemSetting>(e =>

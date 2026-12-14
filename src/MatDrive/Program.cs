@@ -161,6 +161,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("signin", http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    StandaloneAppApi.AddRateLimit(o);
 });
 
 builder.Services.Configure<ForwardedHeadersOptions>(o =>

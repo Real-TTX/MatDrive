@@ -15,10 +15,51 @@ namespace MatDrive.CloudModule;
 /// saves), the ETag of a file is the checksum of its current version, and the saves of one person from one module within 10 minutes are one version (an editor
 /// that saves every few seconds). Only MatCloud calls it, with the person in the browser; a folder, a file in the trash or one the person may not see is missing.
 /// </summary>
-internal sealed class DriveFileSource(MatDriveDb db, BlobStore store, DriveOptions where) : ICloudFileSource
+internal sealed class DriveFileSource(MatDriveDb db, BlobStore store, DriveOptions where, IDriveHost host) : ICloudFileSource
 {
     /// <summary>Saves of the same person from the same module within this time replace their last version.</summary>
     public static readonly TimeSpan Coalesce = TimeSpan.FromMinutes(10);
+
+    /// <summary>The place id of the top of the person's own drive (<see cref="HomeAsync"/>): a new file goes there.</summary>
+    public const string HomeId = "my";
+
+    /// <summary>
+    /// The person's files of some extensions in everything they can see (My Drive, shared drives, shared with them; not in the trash), opened or changed last first
+    /// (MatCloud.Modules 1.6: the start page of the office module). Nothing for a person who never came to the Drive.
+    /// </summary>
+    public async Task<IReadOnlyList<CloudFileEntry>> FilesAsync(Actor actor, CloudFileQuery query, CancellationToken ct)
+    {
+        string[] endings = [.. query.Extensions.Where(e => e.Length > 0).Select(e => "%." + Like(e))];
+        if (endings.Length == 0 || !await KnownAsync(actor, ct))
+        {
+            return [];
+        }
+
+        var userId = actor.UserId;
+        var nodes = NodeService.Visible(db, userId).Where(n => n.Kind == NodeKind.File && endings.Any(e => EF.Functions.ILike(n.Name, e)));
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var pattern = "%" + Like(query.Search.Trim()) + "%";
+            nodes = nodes.Where(n => EF.Functions.ILike(n.Name, pattern));
+        }
+
+        var rows = await nodes.AsNoTracking()
+            .Select(n => new { Node = n, Opened = db.NodeVisits.Where(v => v.NodeId == n.Id && v.UserId == userId).Max(v => (DateTime?)v.VisitDate) })
+            .OrderByDescending(x => x.Opened > x.Node.ModifiedDate ? x.Opened : x.Node.ModifiedDate).ThenBy(x => x.Node.Name)
+            .Take(Math.Clamp(query.Limit, 1, 100)).ToListAsync(ct);
+        var entries = new List<CloudFileEntry>(rows.Count);
+        foreach (var row in rows)
+        {
+            var (place, _) = await PlaceAsync(actor, row.Node, ct);
+            entries.Add(new CloudFileEntry(Ref(row.Node.Id), row.Node.Name, row.Node.Size, Utc(row.Node.ModifiedDate), row.Opened is { } opened ? Utc(opened) : null, place));
+        }
+
+        return entries;
+    }
+
+    /// <summary>The top of the person's own drive (asking makes nothing: the drive is made with the first file there, <see cref="CreateAsync"/>).</summary>
+    public Task<CloudFilePlace?> HomeAsync(Actor actor, CancellationToken ct)
+        => Task.FromResult(actor.DeviceId is null ? new CloudFilePlace(new CloudFileRef(DriveModule.Id, HomeId), Text.T("Drive.My"), where.At("/drive")) : null);
 
     public async Task<CloudFileInfo?> InfoAsync(Actor actor, string id, CancellationToken ct)
         => Id(id) is { } nodeId && await FileAsync(actor, nodeId, ct) is { } access ? await InfoAsync(actor, access, ct) : null;
@@ -57,14 +98,30 @@ internal sealed class DriveFileSource(MatDriveDb db, BlobStore store, DriveOptio
 
     public async Task<CloudFileSave> CreateAsync(Actor actor, string placeId, string name, Stream content, string app, CancellationToken ct)
     {
-        if (Id(placeId) is not { } placeNode || !await KnownAsync(actor, ct)
+        long driveId;
+        long? folder;
+        if (placeId == HomeId)
+        {
+            // the top of My Drive: the person and their drive are made when they never came to the Drive
+            if (!await KnownOrMadeAsync(actor, ct))
+            {
+                return CloudFileSave.Missing();
+            }
+
+            (driveId, folder) = ((await DriveService.MyDriveAsync(db, actor.UserId, ct)).Id, null);
+        }
+        else if (Id(placeId) is not { } placeNode || !await KnownAsync(actor, ct)
             || await DriveAccess.FindAsync(db, Person(actor), placeNode, ct: ct) is not { } place)
         {
             return CloudFileSave.Missing();
         }
+        else
+        {
+            // next to a file, or into a folder
+            (driveId, folder) = (place.Node.DriveId, place.Node.Kind == NodeKind.Folder ? place.Node.Id : place.Node.ParentId);
+        }
 
-        // next to a file, or into a folder; a name that is taken gets a number
-        var folder = place.Node.Kind == NodeKind.Folder ? place.Node.Id : place.Node.ParentId;
+        // a name that is taken gets a number
         var clean = NodeService.CleanName(name);
         if (string.IsNullOrEmpty(clean))
         {
@@ -75,8 +132,8 @@ internal sealed class DriveFileSource(MatDriveDb db, BlobStore store, DriveOptio
         Node? node;
         using (Saves.From(null, app))
         {
-            var free = await NodeService.FreeNameAsync(db, place.Node.DriveId, folder, clean, null, ct);
-            (status, node, _) = await FileService.CreateAsync(db, store, Person(actor), place.Node.DriveId, folder, free, content, Source(app), ct);
+            var free = await NodeService.FreeNameAsync(db, driveId, folder, clean, null, ct);
+            (status, node, _) = await FileService.CreateAsync(db, store, Person(actor), driveId, folder, free, content, Source(app), ct);
         }
 
         return status == WriteStatus.Denied ? CloudFileSave.Fail(Text.T("Files.ReadOnlyForYou")) : await AnswerAsync(actor, node?.Id, status, ct);
@@ -103,6 +160,30 @@ internal sealed class DriveFileSource(MatDriveDb db, BlobStore store, DriveOptio
     private async Task<bool> KnownAsync(Actor actor, CancellationToken ct)
         => actor.DeviceId is null && await db.People.AnyAsync(p => p.Id == actor.UserId, ct);
 
+    /// <summary>
+    /// The person is known to the Drive, or made now from the host's picture of the person in the browser (a new file at the top of My Drive from another module).
+    /// </summary>
+    private async Task<bool> KnownOrMadeAsync(Actor actor, CancellationToken ct)
+    {
+        if (actor.DeviceId is not null)
+        {
+            return false;
+        }
+
+        if (await KnownAsync(actor, ct))
+        {
+            return true;
+        }
+
+        if (await host.ActorAsync(ct) is not { } person || person.PersonId != actor.UserId)
+        {
+            return false;
+        }
+
+        await Services.PeopleService.EnsureAsync(db, person, ct);
+        return await KnownAsync(actor, ct);
+    }
+
     /// <summary>The file as MatCloud tells it: where it is (the drive and the folders above it the person can open) and the page of its folder.</summary>
     private async Task<CloudFileInfo> InfoAsync(Actor actor, NodeAccess access, CancellationToken ct)
     {
@@ -110,16 +191,30 @@ internal sealed class DriveFileSource(MatDriveDb db, BlobStore store, DriveOptio
         var etag = node.CurrentVersionId is { } current
             ? await db.NodeVersions.AsNoTracking().Where(v => v.Id == current).Select(v => v.Sha256).FirstOrDefaultAsync(ct)
             : null;
+        var (place, back) = await PlaceAsync(actor, node, ct);
+        return new CloudFileInfo(Ref(node.Id), node.Name, node.Size, etag is null ? string.Empty : $"\"{etag}\"", access.CanEdit, place, back);
+    }
+
+    /// <summary>Where a file is for the person ("Meine Ablage › Berichte": the drive, or "shared with me", and the folders above it they can open) and the page of its folder.</summary>
+    private async Task<(string Place, string Url)> PlaceAsync(Actor actor, Node node, CancellationToken ct)
+    {
+        var drive = await db.Drives.AsNoTracking().FirstAsync(d => d.Id == node.DriveId, ct);
         var folders = (await NodeService.PathAsync(db, Person(actor), node, ct)).Where(c => c.Id != node.Id).ToList();
-        var inDrive = await DriveAccess.DriveRoleAsync(db, actor.UserId, access.Drive, ct) > AccessRole.None;
+        var inDrive = await DriveAccess.DriveRoleAsync(db, actor.UserId, drive, ct) > AccessRole.None;
         var (root, rootUrl) = !inDrive ? (Text.T("Drive.SharedWithMe"), where.At("/drive/shared"))
-            : access.Drive.Kind == DriveKind.Shared ? (access.Drive.Name, where.At($"/drive/shared-drive/{access.Drive.Id}"))
+            : drive.Kind == DriveKind.Shared ? (drive.Name, where.At($"/drive/shared-drive/{drive.Id}"))
             : (Text.T("Drive.My"), where.At("/drive"));
         var place = string.Join(" › ", new[] { root }.Concat(folders.Select(c => c.Name)));
         var back = node.ParentId is { } parent && folders.Any(c => c.Id == parent) ? where.At($"/drive/folder/{parent}") : rootUrl;
-        return new CloudFileInfo(new CloudFileRef(DriveModule.Id, node.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), node.Name, node.Size,
-            etag is null ? string.Empty : $"\"{etag}\"", access.CanEdit, place, back);
+        return (place, back);
     }
+
+    private static CloudFileRef Ref(long nodeId) => new(DriveModule.Id, nodeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+    /// <summary>A text inside an ILIKE pattern, its wildcards taken literally.</summary>
+    private static string Like(string text) => text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     /// <summary>The source of the versions a module saves (<see cref="NodeVersion.Source"/>, shown in the list of versions): the office editors are "MatOffice" like the old binding, the others an app.</summary>
     private static string Source(string app) => app == "office" ? "office" : AppItems.Source;

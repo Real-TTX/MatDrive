@@ -122,6 +122,55 @@ public sealed class DriveFilesTests
             var shared = (await source.InfoAsync(asBen, id, CancellationToken.None))!;
             Assert.Equal(("/Drive/drive/shared", false), (shared.PlaceUrl, shared.CanWrite));
 
+            // the start page of an editor (MatCloud.Modules 1.6): the person's files of its kinds, opened or changed last first, with where they are
+            var annaFiles = await source.FilesAsync(browser, new CloudFileQuery(["docx", "xlsx"]), CancellationToken.None);
+            Assert.All(annaFiles, f => Assert.Matches(@"\.(docx|xlsx)$", f.Name));
+            Assert.Contains(annaFiles, f => f.Name == "Plan.xlsx" && f.Place == "Team");
+            Assert.Contains(annaFiles, f => f.Ref == new CloudFileRef("drive", id) && f.Place == "Meine Ablage");
+            Assert.DoesNotContain(annaFiles, f => f.Name == "Notiz.txt");
+            Assert.Equal(annaFiles.OrderByDescending(f => f.LastUsed).Select(f => f.Ref), annaFiles.Select(f => f.Ref));
+            Assert.Equal(["Plan.xlsx"], (await source.FilesAsync(browser, new CloudFileQuery(["docx", "xlsx"], " pla "), CancellationToken.None)).Select(f => f.Name));
+            Assert.Single(await source.FilesAsync(browser, new CloudFileQuery(["docx", "xlsx"], Limit: 1), CancellationToken.None));
+            Assert.Empty(await source.FilesAsync(browser, new CloudFileQuery(["docx"], "100%_"), CancellationToken.None));
+            Assert.Empty(await source.FilesAsync(browser, new CloudFileQuery([]), CancellationToken.None));
+            Assert.Empty(await source.FilesAsync(browser with { DeviceId = 60, App = "write" }, new CloudFileQuery(["docx"]), CancellationToken.None));
+
+            // Ben sees what was shared with him and the team's plan, never Anna's other files
+            var benFiles = await source.FilesAsync(asBen, new CloudFileQuery(["docx", "xlsx", "txt"]), CancellationToken.None);
+            Assert.Contains(benFiles, f => f.Ref == new CloudFileRef("drive", id) && f.Place!.StartsWith("Für mich freigegeben", StringComparison.Ordinal));
+            Assert.Contains(benFiles, f => f.Name == "Plan.xlsx");
+            Assert.DoesNotContain(benFiles, f => f.Name == "Notiz.txt");
+
+            // a file opened just now comes first
+            await NodeService.VisitAsync(db, anna.Id, plan.Id);
+            Assert.Equal("Plan.xlsx", (await source.FilesAsync(browser, new CloudFileQuery(["docx", "xlsx"]), CancellationToken.None))[0].Name);
+
+            // the place of a new file: the top of My Drive; a new document lands there with a free name
+            var home = (await source.HomeAsync(browser, CancellationToken.None))!;
+            Assert.Equal((new CloudFileRef("drive", "my"), "Meine Ablage", "/Drive/drive"), (home.Ref, home.Name, home.Url));
+            Assert.Null(await source.HomeAsync(browser with { DeviceId = 60, App = "write" }, CancellationToken.None));
+            var made = await source.CreateAsync(browser, home.Ref.Id, "Bericht.docx", new MemoryStream(Encoding.UTF8.GetBytes("neu")), "office", CancellationToken.None);
+            Assert.True(made.Ok, made.Error);
+            Assert.Equal(("Meine Ablage", "/Drive/drive"), (made.Saved!.Place, made.Saved.PlaceUrl));
+            Assert.Matches(@"^Bericht \(\d\)\.docx$", made.Saved.Name);
+
+            // a person who never came to the Drive: no files, but a new document makes their drive
+            var cleo = cloud.Add(9, "Cleo");
+            var asCleo = new Actor(cleo.Id, false);
+            Assert.Empty(await source.FilesAsync(asCleo, new CloudFileQuery(["docx"]), CancellationToken.None));
+            cloud.Current = asCleo;
+            using (var cleoScope = app.Services.CreateScope())
+            {
+                var cleoSource = ((ICloudModule)module).FileSource(cleoScope.ServiceProvider)!;
+                var first = await cleoSource.CreateAsync(asCleo, DriveFileSource.HomeId, "Neues Dokument.docx", new MemoryStream(), "office", CancellationToken.None);
+                Assert.True(first.Ok, first.Error);
+                Assert.Equal(["Neues Dokument.docx"], (await cleoSource.FilesAsync(asCleo, new CloudFileQuery(["docx"]), CancellationToken.None)).Select(f => f.Name));
+
+                // never as someone else: the host's person in the browser must be the actor
+                Assert.True((await cleoSource.CreateAsync(new Actor(77, false), DriveFileSource.HomeId, "X.docx", new MemoryStream(), "office", CancellationToken.None)).NotFound);
+            }
+
+            cloud.Current = browser;
             using var open = await client.GetAsync($"/Drive/drive/open/{report.Id}");
             Assert.Equal(HttpStatusCode.Redirect, open.StatusCode);
             Assert.Equal($"/Office/Open?file=drive-{report.Id}-{anna.Id}", open.Headers.Location!.OriginalString);

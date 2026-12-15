@@ -78,7 +78,7 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
                              shell, the menu); a _ViewStart per folder (never Pages/_ViewStart: the host has its own at that path)
   wwwroot/js|css             the scripts (util.js addr()/base(): no fixed addresses) and styles of the product
 src/MatDrive.CloudModule     THE ADAPTER for MatCloud (package): DriveModule (app drive, /Drive, guests write/calc/show/sync/pdf, MatDriveDb, FileSource), CloudDriveHost, DriveFiles (DriveFileSource over DriveAccess + FileService: My Drive, shared drives, shared with me, the role decides
-                             read or save, ETag = checksum, saves of a module within 10 min are one version; CloudFileOpeners: open + new)
+                             read or save, ETag = checksum, saves of a module within 10 min are one version; SDK 1.6: FilesAsync = the person's files of some extensions opened or changed last first (an editor's start page), HomeAsync = the top of My Drive (place id "my": a new file there makes the person and the drive when needed); CloudFileOpeners: open + new)
                              (IDriveHost on the SDK), DriveEdge, DriveMove + DriveStart (the move of MatCloud's old Drive), DriveRedirects, Pages/Shared/_DriveCloudMenu
 tests/MatDrive.CloudModule.Tests  the adapter in a fake MatCloud (FakeCloud: the SDK's host services, TestServer)
 src/MatDrive                 THE STANDALONE SHELL (deployable): Hosting/StandaloneDriveHost (IDriveHost, ShellOfficeBindings, StandaloneDavSignIn),

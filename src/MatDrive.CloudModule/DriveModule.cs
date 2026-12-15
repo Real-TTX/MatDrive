@@ -48,7 +48,8 @@ public sealed class DriveModule : ICloudModule
 
     /// <summary>The files of the person's drive for the file handlers of other modules (MatCloud's office module opens a Word file in its editor).</summary>
     public ICloudFileSource? FileSource(IServiceProvider services)
-        => new DriveFileSource(services.GetRequiredService<MatDriveDb>(), services.GetRequiredService<BlobStore>(), services.GetRequiredService<DriveOptions>());
+        => new DriveFileSource(services.GetRequiredService<MatDriveDb>(), services.GetRequiredService<BlobStore>(), services.GetRequiredService<DriveOptions>(),
+            services.GetRequiredService<IDriveHost>());
 
     public void AddServices(IServiceCollection services)
     {

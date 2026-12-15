@@ -126,7 +126,7 @@ public sealed class DriveFilesTests
             var annaFiles = await source.FilesAsync(browser, new CloudFileQuery(["docx", "xlsx"]), CancellationToken.None);
             Assert.All(annaFiles, f => Assert.Matches(@"\.(docx|xlsx)$", f.Name));
             Assert.Contains(annaFiles, f => f.Name == "Plan.xlsx" && f.Place == "Team");
-            Assert.Contains(annaFiles, f => f.Ref == new CloudFileRef("drive", id) && f.Place == "Meine Ablage");
+            Assert.Contains(annaFiles, f => f.Ref == new CloudFileRef("drive", id) && f.Place == MatDrive.Localization.Text.T("Drive.My"));
             Assert.DoesNotContain(annaFiles, f => f.Name == "Notiz.txt");
             Assert.Equal(annaFiles.OrderByDescending(f => f.LastUsed).Select(f => f.Ref), annaFiles.Select(f => f.Ref));
             Assert.Equal(["Plan.xlsx"], (await source.FilesAsync(browser, new CloudFileQuery(["docx", "xlsx"], " pla "), CancellationToken.None)).Select(f => f.Name));
@@ -137,7 +137,7 @@ public sealed class DriveFilesTests
 
             // Ben sees what was shared with him and the team's plan, never Anna's other files
             var benFiles = await source.FilesAsync(asBen, new CloudFileQuery(["docx", "xlsx", "txt"]), CancellationToken.None);
-            Assert.Contains(benFiles, f => f.Ref == new CloudFileRef("drive", id) && f.Place!.StartsWith("Für mich freigegeben", StringComparison.Ordinal));
+            Assert.Contains(benFiles, f => f.Ref == new CloudFileRef("drive", id) && f.Place!.StartsWith(MatDrive.Localization.Text.T("Drive.SharedWithMe"), StringComparison.Ordinal));
             Assert.Contains(benFiles, f => f.Name == "Plan.xlsx");
             Assert.DoesNotContain(benFiles, f => f.Name == "Notiz.txt");
 
@@ -147,11 +147,11 @@ public sealed class DriveFilesTests
 
             // the place of a new file: the top of My Drive; a new document lands there with a free name
             var home = (await source.HomeAsync(browser, CancellationToken.None))!;
-            Assert.Equal((new CloudFileRef("drive", "my"), "Meine Ablage", "/Drive/drive"), (home.Ref, home.Name, home.Url));
+            Assert.Equal((new CloudFileRef("drive", "my"), MatDrive.Localization.Text.T("Drive.My"), "/Drive/drive"), (home.Ref, home.Name, home.Url));
             Assert.Null(await source.HomeAsync(browser with { DeviceId = 60, App = "write" }, CancellationToken.None));
             var made = await source.CreateAsync(browser, home.Ref.Id, "Bericht.docx", new MemoryStream(Encoding.UTF8.GetBytes("neu")), "office", CancellationToken.None);
             Assert.True(made.Ok, made.Error);
-            Assert.Equal(("Meine Ablage", "/Drive/drive"), (made.Saved!.Place, made.Saved.PlaceUrl));
+            Assert.Equal((MatDrive.Localization.Text.T("Drive.My"), "/Drive/drive"), (made.Saved!.Place, made.Saved.PlaceUrl));
             Assert.Matches(@"^Bericht \(\d\)\.docx$", made.Saved.Name);
 
             // a person who never came to the Drive: no files, but a new document makes their drive

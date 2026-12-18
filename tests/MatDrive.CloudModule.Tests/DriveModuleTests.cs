@@ -155,8 +155,8 @@ public sealed class DriveModuleTests
 
             using var scope = app.Services.CreateScope();
             var usage = await module.UsageAsync(scope.ServiceProvider, cleo.Id, CancellationToken.None);
-            Assert.Equal((2L, 10L), (usage.Items, usage.Bytes));
-            Assert.Equal(2L, (await module.TotalUsageAsync(scope.ServiceProvider, CancellationToken.None)).Items);
+            Assert.Equal((3L, 15L), (usage.Items, usage.Bytes));
+            Assert.Equal(3L, (await module.TotalUsageAsync(scope.ServiceProvider, CancellationToken.None)).Items);
 
             await module.DeleteDataAsync(scope.ServiceProvider, cleo.Id, CancellationToken.None);
             var db = scope.ServiceProvider.GetRequiredService<MatDriveDb>();

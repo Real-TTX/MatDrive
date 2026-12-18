@@ -24,8 +24,9 @@ public sealed class DriveModule : ICloudModule
 
     public const string HomePath = "/Drive";
 
-    /// <summary>The apps whose devices reach the Drive of their account besides MatDrive's own (MatCloud's <c>DriveContract.GuestApps</c>, unchanged).</summary>
-    public static readonly IReadOnlyList<string> Guests = ["write", "calc", "show", "sync", "pdf"];
+    /// <summary>The apps whose devices reach the Drive of their account besides MatDrive's own (MatCloud's <c>DriveContract.GuestApps</c>); <c>matnote</c> is a MatNote
+    /// server that keeps the notes of the person as files in their Drive (MatNote docs/DRIVE.md).</summary>
+    public static readonly IReadOnlyList<string> Guests = ["write", "calc", "show", "sync", "pdf", "matnote"];
 
     public string AppId => Id;
 

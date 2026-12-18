@@ -66,8 +66,16 @@ public static class DeviceSignIn
     // no 0/O, 1/I/L: what a person reads off a screen and types
     private const string Letters = "ABCDEFGHJKMNPQRSTUVWXYZ";
 
-    /// <summary>How an app is named ("matdrive" is "MatDrive"); another app as it calls itself.</summary>
-    public static string AppName(string? app) => string.Equals(app, DesktopApp, StringComparison.OrdinalIgnoreCase) ? "MatDrive" : app ?? string.Empty;
+    /// <summary>A MatNote server that keeps the notes as files in the Drive (its <c>app</c>; MatNote docs/DRIVE.md).</summary>
+    public const string NoteServerApp = "matnote";
+
+    /// <summary>How an app is named ("matdrive" is "MatDrive", "matnote" is "MatNote"); another app as it calls itself.</summary>
+    public static string AppName(string? app) => app?.ToLowerInvariant() switch
+    {
+        DesktopApp => "MatDrive",
+        NoteServerApp => "MatNote",
+        _ => app ?? string.Empty,
+    };
 
     /// <summary>The name of the app password a device gets: "MatDrive · PC-TERMINAL".</summary>
     public static string PasswordName(string app, string deviceName)

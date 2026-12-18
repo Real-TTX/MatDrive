@@ -33,7 +33,7 @@ public sealed class DriveModuleTests
 
         var module = new DriveModule();
         Assert.Equal(("drive", "/Drive", "folder"), (module.AppId, module.Home, module.Icon));
-        Assert.Equal(["write", "calc", "show", "sync", "pdf"], module.GuestApps);
+        Assert.Equal(["write", "calc", "show", "sync", "pdf", "matnote"], module.GuestApps);
         Assert.Empty(((ICloudModule)module).ReadingGuestApps);
         Assert.All(module.Stylesheets, s => Assert.StartsWith("/_content/MatDrive.Web/", s, StringComparison.Ordinal));
     }
@@ -134,7 +134,7 @@ public sealed class DriveModuleTests
             await using var app = await cloud.StartAsync(module);
             using var client = app.GetTestClient();
 
-            foreach (var (app2, expected) in new[] { ("drive", HttpStatusCode.Created), ("pdf", HttpStatusCode.Created), ("clip", HttpStatusCode.Forbidden) })
+            foreach (var (app2, expected) in new[] { ("drive", HttpStatusCode.Created), ("pdf", HttpStatusCode.Created), ("matnote", HttpStatusCode.Created), ("clip", HttpStatusCode.Forbidden) })
             {
                 cloud.Current = new Actor(cleo.Id, false, 60, "CLEO-PC", app2);
                 using var response = await client.PostAsync(AppApi.Files + "?name=" + app2 + ".txt", new ByteArrayContent(Encoding.UTF8.GetBytes("12345")));

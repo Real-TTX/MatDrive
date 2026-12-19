@@ -236,12 +236,54 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
         });
     }
 
+    // the drives the open step changed: the waits of their feed are woken when others can see it
+    private List<long>? _changedInStep;
+
+    /// <summary>
+    /// Runs <paramref name="work"/> – saves and bulk updates that belong together – as one step for everybody else: one transaction, so they see all of it or nothing,
+    /// also when the process ends or the request breaks off in the middle. Inside a transaction that is already open it is a part of that one.
+    /// <para>
+    /// Only the database belongs into a step, and as little of it as possible: the change numbers of its nodes are taken before anybody can see them, and the feed passes a
+    /// number after <see cref="DriveOptions.ChangeSettle"/> (Services/Files/AppChanges). So bytes are written and read before it, and what it may have to wait for (the row
+    /// of the drive) comes before its last write of a node. A step that fails leaves the context empty: what it tracked is not in the database.
+    /// </para>
+    /// </summary>
+    public async Task<T> AsOneStepAsync<T>(Func<Task<T>> work, CancellationToken ct = default)
+    {
+        if (Database.CurrentTransaction is not null)
+        {
+            return await work();
+        }
+
+        List<long> changed = [];
+        T result;
+        try
+        {
+            _changedInStep = changed;
+            await using var transaction = await Database.BeginTransactionAsync(ct);
+            result = await work();
+            await transaction.CommitAsync(CancellationToken.None); // nobody knows whether a commit that was cancelled happened
+        }
+        catch
+        {
+            ChangeTracker.Clear();
+            throw;
+        }
+        finally
+        {
+            _changedInStep = null;
+        }
+
+        Services.Files.DriveSignals.Notify(changed);
+        return result;
+    }
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         Stamp();
         var drives = ChangedDrives();
         var saved = base.SaveChanges(acceptAllChangesOnSuccess);
-        Services.Files.DriveSignals.Notify(drives);
+        Tell(drives);
         return saved;
     }
 
@@ -250,8 +292,21 @@ public sealed class MatDriveDb(DbContextOptions<MatDriveDb> options, CurrentPers
         Stamp();
         var drives = ChangedDrives();
         var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        Services.Files.DriveSignals.Notify(drives);
+        Tell(drives);
         return saved;
+    }
+
+    /// <summary>Wakes the waits of the feed of these drives: now, or at the end of the step.</summary>
+    private void Tell(List<long> drives)
+    {
+        if (_changedInStep is { } step)
+        {
+            step.AddRange(drives);
+        }
+        else
+        {
+            Services.Files.DriveSignals.Notify(drives);
+        }
     }
 
     /// <summary>The drives whose nodes this save changes (the waits of the feed of these drives look at once, <see cref="Services.Files.DriveSignals"/>).</summary>

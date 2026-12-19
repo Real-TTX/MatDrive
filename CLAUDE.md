@@ -67,7 +67,7 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
                              of its own for sharing: items/{id}/shares|links|people, contract 1.34.0 – MatCloud maps it for the app drive without its guests;
                              the item answer carries webUrl, a version modifiedAt/origin/createdBy/keepForever; the activity of the API is marked with the device)
   Data/                      Entities.cs (Person, DriveSetting, Drive, DriveMember, Node (+ChangeSeq/ChangeDate: the trigger Node_Change), NodeTombstone, NodeVersion (+Device, App), NodeShare, ShareLink, NodeStar, NodeVisit (+App),
-                             Activity, StorageLocation(+Access), UploadSession), MatDriveDb.cs (schema matdrive), Migrations/ (Initial, AppApi, Import, ChangeFeed: sequence NodeChangeSeq + the triggers)
+                             Activity, StorageLocation(+Access), UploadSession), MatDriveDb.cs (schema matdrive, AsOneStepAsync), Migrations/ (Initial, AppApi, Import, ChangeFeed: sequence NodeChangeSeq + the triggers)
   Services/Files/ … Office/ Locations/ WebDav/ (as below), PeopleService (people copied from the host), PersonDataService (GDPR part), DriveSettings,
                              Files/AppItems (business layer of the API for apps), Files/AppSharing (its sharing over ShareService: My Drive only, the mail
                              ShareService.TellAsync, the addresses AppWeb/ShareService.WebAddress), Files/AppChanges (the feed: cursor "settled:delivered", settle 5 s,
@@ -146,6 +146,14 @@ tests/MatDrive.Tests         unit + database tests (PlatformTests: the definitio
 **Database (PostgreSQL)**: tables PascalCase and singular, key always `Id` BIGINT, every record has `CreateDate/CreateUserId/UpdateDate/UpdateUserId` (filled by
 `AppDbContext.SaveChanges`), `UpdateState` (0 deleted, 1 created, 2 updated) for soft delete (`User`, `Drive`, `Node`, `StorageLocation`); the trash of the drive is
 `Node.TrashedDate`/`InTrash` (not UpdateState). A `Token` (uuid) for a security key (`UserSession.Token`, `ShareLink.Token`, `UploadSession.Token`).
+
+**One step** (`MatDriveDb.AsOneStepAsync`): saves and bulk updates that belong together run in one transaction, so nobody sees half of them and a request that breaks off leaves
+nothing. A file is added only with its first version (`FileService.AddFileAsync`: the node, its path, the version, the used space, the activity), a new version the same way
+(`AddVersionAsync`, which holds the row of the node: the saves of one file come one after the other), a folder with its path (`NodeService.AddFolderAsync`). Never save a
+`Node` of the kind File without its `CurrentVersionId`, or any node with the path `/`, outside a step (the path `/` is the beginning of every other path). In a step only the database, shortly:
+the bytes are written, copied and read before it and replaced bytes are removed after it; the used space (the row of the drive, where the saves of a drive wait for each
+other) comes before the last write of the node, whose change number the feed passes after `ChangeSettle`; the folder above is touched afterwards; the name lock is held until
+the step is done. `DriveSignals` wake after the commit. Tests: `OneStepTests`.
 
 **Security**: every query of a node goes through `DriveAccess`; something a person may not see answers 404. A Markdown file becomes HTML only through `MarkdownView` (HTML in it is text, only http(s) and mailto
 links, pictures only from the Drive, a link to something the reader may not open is plain text); a new Markdig extension needs `MarkdownViewTests` to stay green, which hold the

@@ -100,7 +100,7 @@ public static class FileService
         var existing = await NodeService.FindByNameAsync(db, drive, folder?.Id, name, track: true, ct);
         if (existing is not null && existing.Kind == NodeKind.File && mode == UploadMode.NewVersion)
         {
-            await AddVersionAsync(db, store, actor.UserId, existing, blob, source, ct);
+            await AddVersionAsync(db, store, actor.UserId, existing, blob, source, coalesce: null, ct);
             return Outcome<Node>.Success(existing);
         }
 
@@ -109,9 +109,8 @@ public static class FileService
             name = await NodeService.FreeNameAsync(db, drive, folder?.Id, name, null, ct);
         }
 
-        var node = await NodeService.AddNodeAsync(db, actor.UserId, drive, folder, NodeKind.File, name, ct);
-        await AddVersionAsync(db, store, actor.UserId, node, blob, source, ct, firstVersion: true);
-        return Outcome<Node>.Success(node);
+        var version = await AddFileAsync(db, store, actor.UserId, drive, folder, name, blob, source, ct);
+        return Outcome<Node>.Success(version.Node!);
     }
 
     /// <summary>A folder of a name in a folder: the one that is there, or a new one (also when parallel uploads of one folder ask for it at the same moment).</summary>
@@ -125,38 +124,152 @@ public static class FileService
         }
 
         var free = existing is null ? name : await NodeService.FreeNameAsync(db, driveId, parent?.Id, name, null, ct);
-        return await NodeService.AddNodeAsync(db, userId, driveId, parent, NodeKind.Folder, free, ct);
+        return await NodeService.AddFolderAsync(db, userId, driveId, parent, free, ct);
     }
 
-    /// <summary>Makes a stored blob the new current version of a file.</summary>
-    internal static async Task AddVersionAsync(MatDriveDb db, BlobStore store, long? userId, Node node, StoredBlob blob, string source, CancellationToken ct, bool firstVersion = false)
+    /// <summary>A new file of a free name with a stored blob as its first version.</summary>
+    private static async Task<NodeVersion> AddFileAsync(MatDriveDb db, BlobStore store, long? userId, long driveId, Node? folder, string name, StoredBlob blob, string source, CancellationToken ct)
     {
-        var number = firstVersion ? 1 : (await db.NodeVersions.Where(v => v.NodeId == node.Id).MaxAsync(v => (int?)v.Number, ct) ?? 0) + 1;
-        var mime = FileTypes.MimeOf(node.Name);
-        var version = new NodeVersion { NodeId = node.Id, Number = number, BlobId = blob.BlobId, Size = blob.Size, Sha256 = blob.Sha256, MimeType = mime, Source = source, CreateUserId = userId, Device = Saves.Device, App = Saves.App };
-        db.NodeVersions.Add(version);
-        await db.SaveChangesAsync(ct);
-        await SetCurrentAsync(db, store, userId, node, version, ct);
-        ActivityLog.Add(db, userId, firstVersion ? "upload" : "version", node, firstVersion ? null : "v" + number);
-        await db.SaveChangesAsync(ct);
-        await DriveService.AddUsedAsync(db, node.DriveId, blob.Size, ct);
+        var node = NodeService.NewNode(userId, driveId, folder, NodeKind.File, name);
+        node.MimeType = FileTypes.MimeOf(name);
+        node.TextContent = await TextStartAsync(store, name, blob, ct);
+        return await AddFileAsync(db, store, node, folder, NewVersion(blob, node.MimeType, source, userId), ("upload", null), ct);
     }
 
-    private static async Task SetCurrentAsync(MatDriveDb db, BlobStore store, long? userId, Node node, NodeVersion version, CancellationToken ct)
+    /// <summary>
+    /// Adds a file (<see cref="NodeService.NewNode"/>) with its first version in one step: the node, the version, the used space and the entry of the activity, so a file is
+    /// seen with its content or not at all. Hold its name meanwhile (<see cref="NodeService.LockNameAsync"/>): it is taken when the step is done.
+    /// </summary>
+    internal static async Task<NodeVersion> AddFileAsync(MatDriveDb db, BlobStore store, Node node, Node? folder, NodeVersion version, (string Action, string? Detail)? activity, CancellationToken ct)
     {
-        var tracked = db.Entry(node).State == EntityState.Detached ? await db.Nodes.FirstAsync(n => n.Id == node.Id, ct) : node;
-        tracked.CurrentVersionId = version.Id;
-        tracked.Size = version.Size;
-        tracked.MimeType = version.MimeType;
-        tracked.ModifiedDate = DateTime.UtcNow;
-        tracked.ModifiedById = userId;
-        tracked.TextContent = FileTypes.IsIndexable(tracked.Name, version.Size) ? await ReadTextStartAsync(store, version.BlobId, 20000, ct) : null;
-        await db.SaveChangesAsync(ct);
-        if (tracked.ParentId is { } parent)
+        await WithBytesAsync(db, store, version.BlobId, async () =>
+        {
+            version.Number = 1;
+            version.Node = node;
+            db.NodeVersions.Add(version); // and the node with it
+            await db.SaveChangesAsync(ct);
+            await DriveService.AddUsedAsync(db, node.DriveId, version.Size, ct);
+            node.Path = NodeService.PathIn(folder, node);
+            node.CurrentVersionId = version.Id;
+            node.Size = version.Size;
+            if (activity is { } entry)
+            {
+                ActivityLog.Add(db, node.ModifiedById, entry.Action, node, entry.Detail);
+            }
+
+            return await db.SaveChangesAsync(ct);
+        }, ct);
+        if (folder is not null)
+        {
+            await NodeService.TouchFolderAsync(db, folder.Id, node.ModifiedById, ct);
+        }
+
+        return version;
+    }
+
+    /// <summary>
+    /// Makes a stored blob the new current version of a file (tracked), in one step: until then everybody reads the version before. With <paramref name="coalesce"/> the last
+    /// version takes the bytes instead, when the same person saved it from the same source within that time.
+    /// </summary>
+    private static async Task<NodeVersion> AddVersionAsync(MatDriveDb db, BlobStore store, long? userId, Node node, StoredBlob blob, string source, TimeSpan? coalesce, CancellationToken ct)
+    {
+        var text = await TextStartAsync(store, node.Name, blob, ct);
+        Guid? replaced = null;
+        var version = await WithBytesAsync(db, store, blob.BlobId, async () =>
+        {
+            // the saves of one file come one after the other, each on what the one before it left: two at the same moment would take the same number
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM matdrive.\"Node\" WHERE \"Id\" = {node.Id} FOR NO KEY UPDATE", ct);
+            await db.Entry(node).ReloadAsync(ct);
+            var saved = coalesce is { } window ? await LastSaveAsync(db, node, userId, source, window, ct) : null;
+            if (saved is not null)
+            {
+                replaced = saved.BlobId;
+                await DriveService.AddUsedAsync(db, node.DriveId, blob.Size - saved.Size, ct);
+                saved.BlobId = blob.BlobId;
+                saved.Size = blob.Size;
+                saved.Sha256 = blob.Sha256;
+            }
+            else
+            {
+                saved = NewVersion(blob, FileTypes.MimeOf(node.Name), source, userId);
+                saved.NodeId = node.Id;
+                saved.Number = (await db.NodeVersions.Where(v => v.NodeId == node.Id).MaxAsync(v => (int?)v.Number, ct) ?? 0) + 1;
+                db.NodeVersions.Add(saved);
+                await db.SaveChangesAsync(ct);
+                await DriveService.AddUsedAsync(db, node.DriveId, blob.Size, ct);
+                ActivityLog.Add(db, userId, "version", node, "v" + saved.Number);
+            }
+
+            node.CurrentVersionId = saved.Id;
+            node.Size = saved.Size;
+            node.MimeType = saved.MimeType;
+            node.ModifiedDate = DateTime.UtcNow;
+            node.ModifiedById = userId;
+            node.TextContent = text;
+            await db.SaveChangesAsync(ct);
+            return saved;
+        }, ct);
+        if (replaced is { } old)
+        {
+            store.Delete(old);
+        }
+
+        if (node.ParentId is { } parent)
         {
             await NodeService.TouchFolderAsync(db, parent, userId, ct);
         }
+
+        return version;
     }
+
+    /// <summary>The current version of a file as it is now, when the same person saved it from the same source within <paramref name="window"/> (and nobody marked it to keep).</summary>
+    private static async Task<NodeVersion?> LastSaveAsync(MatDriveDb db, Node node, long? userId, string source, TimeSpan window, CancellationToken ct)
+    {
+        if (await db.NodeVersions.FirstOrDefaultAsync(v => v.Id == node.CurrentVersionId, ct) is not { } last)
+        {
+            return null;
+        }
+
+        await db.Entry(last).ReloadAsync(ct); // an earlier save of this context may have left it as it was then
+        return last.Source == source && last.CreateUserId == userId && last.CreateDate > DateTime.UtcNow - window && !last.KeepForever ? last : null;
+    }
+
+    /// <summary>A version of stored bytes, by the device and the app of the save (<see cref="Saves"/>) when a person saves it.</summary>
+    internal static NodeVersion NewVersion(StoredBlob blob, string? mime, string source)
+        => new() { BlobId = blob.BlobId, Size = blob.Size, Sha256 = blob.Sha256, MimeType = mime, Source = source };
+
+    private static NodeVersion NewVersion(StoredBlob blob, string? mime, string source, long? userId)
+    {
+        var version = NewVersion(blob, mime, source);
+        version.CreateUserId = userId;
+        version.Device = Saves.Device;
+        version.App = Saves.App;
+        return version;
+    }
+
+    /// <summary>A step (<see cref="MatDriveDb.AsOneStepAsync"/>) whose rows name new bytes: when it breaks off, the bytes go too (nothing else would ever find them).</summary>
+    private static async Task<T> WithBytesAsync<T>(MatDriveDb db, BlobStore store, Guid blob, Func<Task<T>> work, CancellationToken ct)
+    {
+        var written = false;
+        try
+        {
+            return await db.AsOneStepAsync(async () =>
+            {
+                var result = await work();
+                written = true; // from here on the rows may be there, also when the answer of the commit got lost: the bytes stay
+                return result;
+            }, ct);
+        }
+        catch when (!written)
+        {
+            store.Delete(blob);
+            throw;
+        }
+    }
+
+    /// <summary>The beginning of a text file for the search, null for any other file.</summary>
+    private static async Task<string?> TextStartAsync(BlobStore store, string name, StoredBlob blob, CancellationToken ct)
+        => FileTypes.IsIndexable(name, blob.Size) ? await ReadTextStartAsync(store, blob.BlobId, 20000, ct) : null;
 
     /// <summary>
     /// Writes a file at a place by name (WebDAV PUT, MatOffice save): a new file, or a new version of the file of that name. <paramref name="ifMatch"/> (an ETag)
@@ -173,7 +286,7 @@ public static class FileService
         }
 
         var node = access.Node;
-        var current = node.CurrentVersionId is { } cv ? await db.NodeVersions.FirstOrDefaultAsync(v => v.Id == cv, ct) : null;
+        var current = node.CurrentVersionId is { } cv ? await db.NodeVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == cv, ct) : null;
         if (!string.IsNullOrEmpty(ifMatch) && ifMatch != "*" && current is not null && Trim(ifMatch) != current.Sha256)
         {
             return (WriteStatus.Conflict, node, current);
@@ -196,25 +309,7 @@ public static class FileService
             return (WriteStatus.QuotaFull, node, current);
         }
 
-        if (current is not null && coalesce is { } window && current.Source == source && current.CreateUserId == actor.UserId
-            && current.CreateDate > DateTime.UtcNow - window && !current.KeepForever)
-        {
-            // the same person saving again from the same editor: the last version takes the new bytes
-            var oldBlob = current.BlobId;
-            var oldSize = current.Size;
-            current.BlobId = blob.BlobId;
-            current.Size = blob.Size;
-            current.Sha256 = blob.Sha256;
-            await db.SaveChangesAsync(ct);
-            store.Delete(oldBlob);
-            await DriveService.AddUsedAsync(db, node.DriveId, blob.Size - oldSize, ct);
-            await SetCurrentAsync(db, store, actor.UserId, node, current, ct);
-            return (WriteStatus.Written, node, current);
-        }
-
-        await AddVersionAsync(db, store, actor.UserId, node, blob, source, ct);
-        var version = await db.NodeVersions.FirstAsync(v => v.Id == node.CurrentVersionId, ct);
-        return (WriteStatus.Written, node, version);
+        return (WriteStatus.Written, node, await AddVersionAsync(db, store, actor.UserId, node, blob, source, coalesce, ct));
     }
 
     /// <summary>
@@ -261,10 +356,8 @@ public static class FileService
             return (WriteStatus.Conflict, null, null);
         }
 
-        var node = await NodeService.AddNodeAsync(db, actor.UserId, drive, folder, NodeKind.File, name, ct);
-        await AddVersionAsync(db, store, actor.UserId, node, blob, source, ct, firstVersion: true);
-        var version = await db.NodeVersions.FirstAsync(v => v.Id == node.CurrentVersionId, ct);
-        return (WriteStatus.Created, node, version);
+        var version = await AddFileAsync(db, store, actor.UserId, drive, folder, name, blob, source, ct);
+        return (WriteStatus.Created, version.Node, version);
     }
 
     /// <summary>
@@ -302,9 +395,7 @@ public static class FileService
         }
 
         var node = access.Node;
-        var id = versionId ?? node.CurrentVersionId;
-        var version = id is { } vid ? await db.NodeVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == vid && v.NodeId == node.Id, ct) : null;
-        if (version is null || !store.Exists(version.BlobId))
+        if ((versionId ?? node.CurrentVersionId) is not { } id)
         {
             return null;
         }
@@ -312,6 +403,25 @@ public static class FileService
         if (actor.UserId is { } userId && versionId is null)
         {
             await NodeService.VisitAsync(db, userId, node.Id, ct);
+        }
+
+        // the bytes last, right before they are opened: an editor that saves again gives its version new bytes and removes the old ones, so who finds them gone looks again
+        NodeVersion? version;
+        Guid? gone = null;
+        while (true)
+        {
+            version = await db.NodeVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == id && v.NodeId == node.Id, ct);
+            if (version is null || version.BlobId == gone)
+            {
+                return null;
+            }
+
+            if (store.Exists(version.BlobId))
+            {
+                break;
+            }
+
+            gone = version.BlobId;
         }
 
         return new FileContent(store.PathOf(version.BlobId), node.Name, version.MimeType ?? FileTypes.MimeOf(node.Name), version.Size, version.Sha256, version.CreateDate, node, version);
@@ -350,7 +460,7 @@ public static class FileService
         }
 
         var copy = await store.CopyAsync(version.BlobId, ct);
-        await AddVersionAsync(db, store, actor.UserId, access.Node, copy, "restore", ct);
+        await AddVersionAsync(db, store, actor.UserId, access.Node, copy, "restore", coalesce: null, ct);
         return true;
     }
 
@@ -575,7 +685,7 @@ public static class FileService
             using (await NodeService.LockNameAsync(target.Value.DriveId, target.Value.Parent?.Id, baseName, ct))
             {
                 var folderName = await NodeService.FreeNameAsync(db, target.Value.DriveId, target.Value.Parent?.Id, baseName, null, ct);
-                folder = await NodeService.AddNodeAsync(db, actor.UserId, target.Value.DriveId, target.Value.Parent, NodeKind.Folder, folderName, ct);
+                folder = await NodeService.AddFolderAsync(db, actor.UserId, target.Value.DriveId, target.Value.Parent, folderName, ct);
             }
 
             foreach (var entry in zip.Entries)

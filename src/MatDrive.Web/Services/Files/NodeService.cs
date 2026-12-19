@@ -254,7 +254,7 @@ public static class NodeService
             return Outcome<Node>.Fail(Text.T("Files.NameTaken", clean));
         }
 
-        var node = await AddNodeAsync(db, actor.UserId, target.Value.DriveId, target.Value.Parent, NodeKind.Folder, clean, ct);
+        var node = await AddFolderAsync(db, actor.UserId, target.Value.DriveId, target.Value.Parent, clean, ct);
         await ActivityLog.WriteAsync(db, actor.UserId, "create", node, ct: ct);
         return Outcome<Node>.Success(node);
     }
@@ -271,25 +271,20 @@ public static class NodeService
         return actor.UserId is { } userId && await DriveAccess.FindDriveAsync(db, userId, driveId, AccessRole.Editor, ct) is not null ? (driveId, null) : null;
     }
 
-    /// <summary>Adds a node and gives it its path (two writes: the id is known after the first).</summary>
-    internal static async Task<Node> AddNodeAsync(MatDriveDb db, long? userId, long driveId, Node? parent, NodeKind kind, string name, CancellationToken ct)
+    /// <summary>
+    /// Adds a folder and gives it its path: two writes (the id is known after the first) and one step, because the path "/" of the first is the beginning of every other path.
+    /// A file is added with its content (<see cref="FileService.AddFileAsync"/>).
+    /// </summary>
+    internal static async Task<Node> AddFolderAsync(MatDriveDb db, long? userId, long driveId, Node? parent, string name, CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
-        var node = new Node
+        var node = NewNode(userId, driveId, parent, NodeKind.Folder, name);
+        await db.AsOneStepAsync(async () =>
         {
-            DriveId = driveId,
-            ParentId = parent?.Id,
-            Kind = kind,
-            Name = name,
-            OwnerId = userId ?? parent?.OwnerId ?? 0,
-            ModifiedDate = now,
-            ModifiedById = userId,
-            Path = "/",
-        };
-        db.Nodes.Add(node);
-        await db.SaveChangesAsync(ct);
-        node.Path = (parent?.Path ?? "/") + node.Id + "/";
-        await db.SaveChangesAsync(ct);
+            db.Nodes.Add(node);
+            await db.SaveChangesAsync(ct);
+            node.Path = PathIn(parent, node);
+            return await db.SaveChangesAsync(ct);
+        }, ct);
         if (parent is not null)
         {
             await TouchFolderAsync(db, parent.Id, userId, ct);
@@ -297,6 +292,22 @@ public static class NodeService
 
         return node;
     }
+
+    /// <summary>A node that is not in the database yet; once it has its id it gets its path (<see cref="PathIn"/>), in the same step.</summary>
+    internal static Node NewNode(long? userId, long driveId, Node? parent, NodeKind kind, string name) => new()
+    {
+        DriveId = driveId,
+        ParentId = parent?.Id,
+        Kind = kind,
+        Name = name,
+        OwnerId = userId ?? parent?.OwnerId ?? 0,
+        ModifiedDate = DateTime.UtcNow,
+        ModifiedById = userId,
+        Path = "/",
+    };
+
+    /// <summary>The path of a node in a folder (null: at the top of its drive).</summary>
+    internal static string PathIn(Node? parent, Node node) => (parent?.Path ?? "/") + node.Id + "/";
 
     /// <summary>A folder changed (something was added, removed, renamed in it).</summary>
     internal static Task TouchFolderAsync(MatDriveDb db, long folderId, long? userId, CancellationToken ct)
@@ -460,8 +471,7 @@ public static class NodeService
                 return Outcome<int>.Fail(Text.T("Files.QuotaFull"));
             }
 
-            await CopyNodeAsync(db, store, actor.UserId, access.Node, toDrive, toFolder, firstLevel: true, ct);
-            copied++;
+            copied += await CopyNodeAsync(db, store, actor.UserId, access.Node, toDrive, toFolder, firstLevel: true, ct) is null ? 0 : 1;
         }
 
         return Outcome<int>.Success(copied);
@@ -469,7 +479,7 @@ public static class NodeService
 
     /// <summary>
     /// Copies one item (a folder with everything in it) into a folder or to the top of a drive under a name the caller chose (WebDAV COPY); answers the copy.
-    /// The name must be free there (it is not numbered).
+    /// The name must be free there (it is not numbered; only when somebody takes it while the bytes are copied, the copy gets a number).
     /// </summary>
     public static async Task<Outcome<Node>> CopyToAsync(MatDriveDb db, BlobStore store, Actor actor, long id, long driveId, long? targetId, string name, CancellationToken ct = default)
     {
@@ -503,42 +513,53 @@ public static class NodeService
             return Outcome<Node>.Fail(Text.T("Files.QuotaFull"));
         }
 
-        return Outcome<Node>.Success(await CopyNodeAsync(db, store, actor.UserId, access.Node, toDrive, toFolder, firstLevel: true, ct, clean));
+        return await CopyNodeAsync(db, store, actor.UserId, access.Node, toDrive, toFolder, firstLevel: true, ct, clean) is { } copy
+            ? Outcome<Node>.Success(copy)
+            : Outcome<Node>.Fail(Text.T("Files.Api.NotFound"));
     }
 
-    private static async Task<Node> CopyNodeAsync(MatDriveDb db, BlobStore store, long? userId, Node source, long toDrive, Node? toFolder, bool firstLevel, CancellationToken ct, string? name = null)
+    /// <summary>One item (a folder with everything in it); null for a file without a content (one whose upload broke off before a file was added in one step).</summary>
+    private static async Task<Node?> CopyNodeAsync(MatDriveDb db, BlobStore store, long? userId, Node source, long toDrive, Node? toFolder, bool firstLevel, CancellationToken ct, string? name = null)
     {
-        name ??= await FreeNameAsync(db, toDrive, toFolder?.Id, firstLevel && toFolder?.Id == source.ParentId && toDrive == source.DriveId ? CopyName(source.Name, source.Kind) : source.Name, null, ct);
-        var copy = await AddNodeAsync(db, userId, toDrive, toFolder, source.Kind, name, ct);
-        copy.Description = source.Description;
-        copy.Colour = source.Colour;
-        if (source.Kind == NodeKind.File && source.CurrentVersionId is { } versionId)
+        name ??= firstLevel && toFolder?.Id == source.ParentId && toDrive == source.DriveId ? CopyName(source.Name, source.Kind) : source.Name;
+        if (source.Kind == NodeKind.File)
         {
-            var version = await db.NodeVersions.AsNoTracking().FirstAsync(v => v.Id == versionId, ct);
+            var version = source.CurrentVersionId is { } id ? await db.NodeVersions.AsNoTracking().FirstAsync(v => v.Id == id, ct) : null;
+            if (version is null)
+            {
+                return null;
+            }
+
+            // the bytes first, then the name: somebody may take it while they are copied
             var blob = await store.CopyAsync(version.BlobId, ct);
-            var v = new NodeVersion { NodeId = copy.Id, Number = 1, BlobId = blob.BlobId, Size = blob.Size, Sha256 = blob.Sha256, MimeType = version.MimeType, Source = "copy" };
-            db.NodeVersions.Add(v);
-            await db.SaveChangesAsync(ct);
-            copy.CurrentVersionId = v.Id;
-            copy.Size = blob.Size;
-            copy.MimeType = source.MimeType;
-            copy.TextContent = source.TextContent;
-            await DriveService.AddUsedAsync(db, toDrive, blob.Size, ct);
+            using var fileName = await LockNameAsync(toDrive, toFolder?.Id, name, ct);
+            var file = NewNode(userId, toDrive, toFolder, NodeKind.File, await FreeNameAsync(db, toDrive, toFolder?.Id, name, null, ct));
+            file.Description = source.Description;
+            file.Colour = source.Colour;
+            file.MimeType = source.MimeType;
+            file.TextContent = source.TextContent;
+            await FileService.AddFileAsync(db, store, file, toFolder, FileService.NewVersion(blob, version.MimeType, "copy"), firstLevel ? ("copy", source.Name) : null, ct);
+            return file;
         }
 
+        Node copy;
+        using (await LockNameAsync(toDrive, toFolder?.Id, name, ct))
+        {
+            copy = await AddFolderAsync(db, userId, toDrive, toFolder, await FreeNameAsync(db, toDrive, toFolder?.Id, name, null, ct), ct);
+        }
+
+        copy.Description = source.Description;
+        copy.Colour = source.Colour;
         if (firstLevel)
         {
             ActivityLog.Add(db, userId, "copy", copy, source.Name);
         }
 
         await db.SaveChangesAsync(ct);
-        if (source.Kind == NodeKind.Folder)
+        var children = await db.Nodes.AsNoTracking().Where(n => n.ParentId == source.Id && !n.InTrash).ToListAsync(ct);
+        foreach (var child in children)
         {
-            var children = await db.Nodes.AsNoTracking().Where(n => n.ParentId == source.Id && !n.InTrash).ToListAsync(ct);
-            foreach (var child in children)
-            {
-                await CopyNodeAsync(db, store, userId, child, toDrive, copy, firstLevel: false, ct);
-            }
+            await CopyNodeAsync(db, store, userId, child, toDrive, copy, firstLevel: false, ct);
         }
 
         return copy;

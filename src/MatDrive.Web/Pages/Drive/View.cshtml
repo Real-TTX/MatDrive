@@ -7,6 +7,10 @@
     {
         <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/drive/view/@Model.Id@(Model.Source ? "" : "?source=true")" aria-label="@L[Model.Source ? "Drive.Rendered" : "Drive.Source"]" data-tip="@L[Model.Source ? "Drive.Rendered" : "Drive.Source"]">@Ui.Icon(Model.Source ? "eye" : "code")</a>
     }
+    @if (Model.Opener is { } opener)
+    {
+        <a class="mat-btn mat-btn--secondary" href="@Where.Prefix/drive/open/@Model.Id">@Ui.Icon(opener.Icon ?? "external")<span>@L["Drive.OpenIn", opener.Label]</span></a>
+    }
     @if (FileTypes.IsEditableText(Model.Node.Name, Model.Node.Size) && Model.Access.CanEdit)
     {
         <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/drive/edit/@Model.Id" aria-label="@L["Drive.EditAsText"]" data-tip="@L["Drive.EditAsText"]">@Ui.Icon("edit")</a>

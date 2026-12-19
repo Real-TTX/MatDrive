@@ -203,7 +203,7 @@ public static class AppApiEndpoints
         await Services.PeopleService.EnsureAsync(http.RequestServices.GetRequiredService<MatDriveDb>(), actor, http.RequestAborted);
         http.RequestServices.GetRequiredService<CurrentPerson>().ActingId = actor.PersonId;
         var device = actor.DeviceName ?? (actor.Channel == DriveChannel.Device ? "App" : null);
-        using var origin = Saves.From(device, actor.App);
+        using var origin = Saves.From(device, actor.App, AppApi.SyncApps.Contains(actor.App));
 
         // the activity of an app is marked with its device, as WebDAV's with "webdav" (the browser's carries no mark)
         using var source = device is null ? null : ActivityLog.From(device);

@@ -9,7 +9,7 @@ namespace MatDrive.Pages.Drive;
 /// A file as a page of its own (<c>/drive/view/42</c>): where the links of a Markdown file lead. The explorer shows the same in its preview; this page has an address, so a
 /// link can be opened in a new tab and sent to somebody who may see the file.
 /// </summary>
-public sealed class ViewModel(MatDriveDb db, BlobStore store) : ItemPageModel(db)
+public sealed class ViewModel(MatDriveDb db, BlobStore store, Hosting.IFileOpeners openers) : ItemPageModel(db)
 {
     /// <summary>A Markdown file as its text instead of the page.</summary>
     [BindProperty(SupportsGet = true)] public bool Source { get; set; }
@@ -21,6 +21,9 @@ public sealed class ViewModel(MatDriveDb db, BlobStore store) : ItemPageModel(db
 
     /// <summary>The text of a text file.</summary>
     public string? Text { get; private set; }
+
+    /// <summary>The app of the host that opens the file too (MatCloud: a note in MatNote), or null.</summary>
+    public Hosting.FileOpener? Opener { get; private set; }
 
     public string ContentUrl => Where.At($"/files/{Id}/content");
 
@@ -42,6 +45,7 @@ public sealed class ViewModel(MatDriveDb db, BlobStore store) : ItemPageModel(db
             }
         }
 
+        Opener = (await openers.ForAsync(Node.Name, HttpContext.RequestAborted)).FirstOrDefault();
         ViewData["Width"] = "wide";
         return Page();
     }

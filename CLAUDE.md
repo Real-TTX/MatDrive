@@ -72,7 +72,7 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
                              Files/AppItems (business layer of the API for apps), Files/AppSharing (its sharing over ShareService: My Drive only, the mail
                              ShareService.TellAsync, the addresses AppWeb/ShareService.WebAddress), Files/AppChanges (the feed: cursor "settled:delivered", settle 5 s,
                              tombstones 90 days, reset; the wait every 2 s), Files/MarkdownView (a .md file as a page: Markdig without HTML, every address checked, relative links resolved in the drive through
-                             DriveAccess; GET /live/drive/view/{id}, Pages/Drive/View = /drive/view/{id}, the preview, links /l/…) + DriveSignals (a save wakes the waits of its drive), NameRules, Saves (device + app of a save), DriveHousekeeping (clean-up, numbers, usage)
+                             DriveAccess; GET /live/drive/view/{id}, Pages/Drive/View = /drive/view/{id}, the preview, links /l/…) + DriveSignals (a save wakes the waits of its drive), NameRules, Saves (device + app of a save; IsSync: nothing for "Recent"), DriveHousekeeping (clean-up, numbers, usage)
   Services/Import/           DriveImportService: the move of another drive's rows with their ids (hard links of the bytes, once per source and person: table Import)
   Pages/                     Drive/, Drives/, Public/, Locations/, Office/, Admin/Locations, Admin/Activity, Shared/_Drive* partials, _MatDriveHead, _MatDriveShell
                              (#md-shell data-matdrive-base, menu New, texts, drive.js), _MatDriveMenu, _MatDriveLayout (inside IDriveHost.Layout: the head, the
@@ -80,7 +80,7 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
   wwwroot/js|css             the scripts (util.js addr()/base(): no fixed addresses) and styles of the product
 src/MatDrive.CloudModule     THE ADAPTER for MatCloud (package): DriveModule (app drive, /Drive, guests write/calc/show/sync/pdf/matnote, MatDriveDb, FileSource), CloudDriveHost, DriveFiles (DriveFileSource over DriveAccess + FileService: My Drive, shared drives, shared with me, the role decides
                              read or save, ETag = checksum, saves of a module within 10 min are one version; SDK 1.6: FilesAsync = the person's files of some extensions opened or changed last first (an editor's start page), HomeAsync = the top of My Drive (place id "my": a new file there makes the person and the drive when needed); CloudFileOpeners: open + new)
-                             (IDriveHost on the SDK), DriveEdge, DriveMove + DriveStart (the move of MatCloud's old Drive), DriveRedirects, Pages/Shared/_DriveCloudMenu
+                             (IDriveHost on the SDK), NeighbourDrive (SDK 1.7 ICloudDrive: My Drive for the module of another app, DriveModule.Neighbours = note: MatNote's notes as files, also without the person; AppItems/AppChanges without HTTP), DriveEdge, DriveMove + DriveStart (the move of MatCloud's old Drive), DriveRedirects, Pages/Shared/_DriveCloudMenu
 tests/MatDrive.CloudModule.Tests  the adapter in a fake MatCloud (FakeCloud: the SDK's host services, TestServer)
 src/MatDrive                 THE STANDALONE SHELL (deployable): Hosting/StandaloneDriveHost (IDriveHost, ShellOfficeBindings, StandaloneDavSignIn),
                              Hosting/StandaloneAppApi (the API for apps behind HTTP Basic + app password, X-Device-Name, X-App; anonymous

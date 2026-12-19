@@ -687,9 +687,14 @@ public static class NodeService
         return true;
     }
 
-    /// <summary>Notes that the person opened a file now (the list "Recent").</summary>
+    /// <summary>Notes that the person opened a file now (the list "Recent"); not when a program keeps files the same (<see cref="Saves.IsSync"/>).</summary>
     public static async Task VisitAsync(MatDriveDb db, long userId, long nodeId, CancellationToken ct = default)
     {
+        if (Saves.IsSync)
+        {
+            return;
+        }
+
         var now = DateTime.UtcNow;
         var app = Saves.App;
         if (await db.NodeVisits.Where(v => v.UserId == userId && v.NodeId == nodeId).ExecuteUpdateAsync(s => s.SetProperty(v => v.VisitDate, now).SetProperty(v => v.App, app), ct) == 0)

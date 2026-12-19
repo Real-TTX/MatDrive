@@ -96,6 +96,9 @@ public static class AppApi
     /// <summary>The longest wait of <see cref="ChangesWait"/> (seconds).</summary>
     public const int MaxWaitSeconds = 90;
 
+    /// <summary>The apps that keep files the same as their own (a MatNote server: the notes): what they read and write is nothing the person opened ("Recent").</summary>
+    public static readonly IReadOnlyCollection<string?> SyncApps = ["matnote"];
+
     /// <summary>The cursor of the feed that starts from the beginning (a full listing of the live tree).</summary>
     public const string StartCursor = "0";
 

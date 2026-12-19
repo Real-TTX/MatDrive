@@ -28,6 +28,10 @@ public sealed class DriveModule : ICloudModule
     /// server that keeps the notes of the person as files in their Drive (MatNote docs/DRIVE.md).</summary>
     public static readonly IReadOnlyList<string> Guests = ["write", "calc", "show", "sync", "pdf", "matnote"];
 
+    /// <summary>The apps whose module keeps something of a person as files in their drive (MatCloud.Modules 1.7), with the name their versions carry: MatNote's notes
+    /// (MatNote docs/DRIVE.md step 5). Their devices get nothing by this: those are <see cref="Guests"/>.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Neighbours = new Dictionary<string, string>(StringComparer.Ordinal) { ["note"] = "MatNote" };
+
     public string AppId => Id;
 
     public string Home => HomePath;
@@ -51,6 +55,14 @@ public sealed class DriveModule : ICloudModule
     public ICloudFileSource? FileSource(IServiceProvider services)
         => new DriveFileSource(services.GetRequiredService<MatDriveDb>(), services.GetRequiredService<BlobStore>(), services.GetRequiredService<DriveOptions>(),
             services.GetRequiredService<IDriveHost>());
+
+    public IReadOnlyList<string> DriveApps => [.. Neighbours.Keys];
+
+    /// <summary>The own drive of the account for the module of another app (the notes as files).</summary>
+    public ICloudDrive? DriveOf(IServiceProvider services, CloudAccount account, string app)
+        => Neighbours.TryGetValue(app, out var name)
+            ? new NeighbourDrive(services.GetRequiredService<MatDriveDb>(), services.GetRequiredService<BlobStore>(), services.GetRequiredService<DriveOptions>(), account, app, name)
+            : null;
 
     public void AddServices(IServiceCollection services)
     {

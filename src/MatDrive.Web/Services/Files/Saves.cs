@@ -7,7 +7,7 @@ namespace MatDrive.Services.Files;
 /// </summary>
 public static class Saves
 {
-    private static readonly AsyncLocal<(string? Device, string? App)> Current = new();
+    private static readonly AsyncLocal<(string? Device, string? App, bool IsSync)> Current = new();
 
     /// <summary>The device of the current flow (null: the browser and the others).</summary>
     public static string? Device => Current.Value.Device;
@@ -15,16 +15,19 @@ public static class Saves
     /// <summary>The app of the current flow.</summary>
     public static string? App => Current.Value.App;
 
-    public static IDisposable From(string? device, string? app)
+    /// <summary>A program keeps the files the same as its own in this flow, nobody opens them: they do not belong into "Recent".</summary>
+    public static bool IsSync => Current.Value.IsSync;
+
+    public static IDisposable From(string? device, string? app, bool isSync = false)
     {
         var before = Current.Value;
-        Current.Value = (Trim(device, 100), Trim(app, 32));
+        Current.Value = (Trim(device, 100), Trim(app, 32), isSync);
         return new Scope(before);
     }
 
     private static string? Trim(string? text, int max) => string.IsNullOrWhiteSpace(text) ? null : text.Trim().Length > max ? text.Trim()[..max] : text.Trim();
 
-    private sealed class Scope((string?, string?) before) : IDisposable
+    private sealed class Scope((string?, string?, bool) before) : IDisposable
     {
         public void Dispose() => Current.Value = before;
     }

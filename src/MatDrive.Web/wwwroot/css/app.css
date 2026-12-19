@@ -198,6 +198,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* the preview */
 .md-preview { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(18, 18, 20, .96); color: #f3f2ee; }
+.md-preview:focus { outline: none; }
 .md-preview::backdrop { background: rgba(0, 0, 0, .6); }
 .md-preview[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .md-preview__head { display: flex; align-items: center; gap: var(--mat-space-3); padding: max(var(--mat-space-2), env(safe-area-inset-top)) var(--mat-space-3) var(--mat-space-2); }
@@ -209,6 +210,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .md-preview__media { max-width: 100%; max-height: 100%; }
 .md-preview__pdf { width: min(1000px, 100%); height: 100%; border: 0; background: #fff; }
 .md-preview__text { width: min(1000px, 100%); max-height: 100%; margin: 0; padding: var(--mat-space-4); overflow: auto; border-radius: var(--mat-radius); background: #1e1e22; color: #e8e6e3; font-family: var(--mat-mono); font-size: 13px; line-height: 1.5; white-space: pre; tab-size: 4; }
+.md-preview__doc { align-self: start; width: min(860px, 100%); margin: 0 auto; padding: var(--mat-space-5); border-radius: var(--mat-radius); background: var(--mat-surface); }
 .md-preview__audio, .md-preview__none { display: flex; flex-direction: column; align-items: center; gap: var(--mat-space-4); text-align: center; }
 .md-preview__big.mat-icon { width: 96px; height: 96px; color: #cfcfd4; }
 .md-preview__nav { position: absolute; top: 50%; z-index: 2; display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .12); color: #fff; cursor: pointer; }
@@ -258,3 +260,24 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 button.mat-nav__item--primary { background: var(--mat-accent); color: var(--mat-on-accent); }
 button.mat-nav__item--primary:hover { background: var(--mat-accent-hover); }
 button.mat-nav__item--primary:active { background: var(--mat-accent-active); }
+
+/* a Markdown file as a page (MarkdownView): in the preview, on its own page and behind a shared link */
+.md-doc { max-width: 860px; color: var(--mat-text); overflow-wrap: anywhere; }
+.md-doc h1 { font-size: 1.6rem; line-height: 1.25; }
+.md-doc h2 { font-size: 1.3rem; line-height: 1.3; }
+.md-doc h3 { font-size: 1.1rem; }
+.md-doc h4, .md-doc h5, .md-doc h6 { font-size: 1rem; }
+.md-doc img { max-width: 100%; height: auto; border-radius: var(--mat-radius-sm); }
+.md-doc pre { max-width: 100%; padding: var(--mat-space-3); overflow: auto; border: 1px solid var(--mat-border); border-radius: var(--mat-radius-sm); background: var(--mat-surface-2); font-size: .875rem; line-height: 1.5; overflow-wrap: normal; }
+.md-doc code { font-family: var(--mat-mono); font-size: .9em; }
+.md-doc :not(pre) > code { padding: .1em .35em; border-radius: 4px; background: var(--mat-surface-2); }
+.md-doc pre code { padding: 0; border: 0; background: none; font-size: inherit; }
+.md-public__doc { margin: var(--mat-space-4) 0; }
+.md-doc blockquote { margin-inline: 0; padding-left: var(--mat-space-4); border-left: 3px solid var(--mat-border-strong, var(--mat-border)); color: var(--mat-text-muted); }
+.md-doc table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.md-doc th, .md-doc td { padding: var(--mat-space-2) var(--mat-space-3); border: 1px solid var(--mat-border); text-align: left; vertical-align: top; }
+.md-doc th { background: var(--mat-surface-2); }
+.md-doc .md-doc-center { text-align: center; }
+.md-doc .md-doc-right { text-align: right; }
+.md-doc .contains-task-list { padding-left: 0; list-style: none; }
+.md-doc [id] { scroll-margin-top: 80px; }

@@ -77,7 +77,7 @@ public static class FileTypes
     public static string MimeOf(string name)
         => Provider.TryGetContentType(name, out var type) ? type : "application/octet-stream";
 
-    /// <summary>How the browser can show a file: image, video, audio, pdf, text (also code), or none.</summary>
+    /// <summary>How the browser can show a file: image, video, audio, pdf, markdown (a page, <see cref="MarkdownView"/>), text (also code), or none.</summary>
     public static string PreviewOf(string name, long size)
     {
         var category = CategoryOf(name);
@@ -88,11 +88,15 @@ public static class FileTypes
             "video" when ext is ".mp4" or ".webm" or ".m4v" or ".mov" => "video",
             "audio" when ext is not ".aac" => "audio",
             "pdf" => "pdf",
+            "text" when MarkdownView.IsMarkdown(name, size) => "markdown",
             "text" or "code" when size <= 5 * 1024 * 1024 => "text",
             "spreadsheet" when ext is ".csv" or ".tsv" && size <= 5 * 1024 * 1024 => "text",
             _ => "none",
         };
     }
+
+    /// <summary>The same for a storage location: a Markdown file is its text there (its links would lead through a file system, not the Drive).</summary>
+    public static string PlainPreviewOf(string name, long size) => PreviewOf(name, size) is var preview && preview == "markdown" ? "text" : preview;
 
     /// <summary>Whether a file is text whose start is kept for the search.</summary>
     public static bool IsIndexable(string name, long size) => size <= 2 * 1024 * 1024 && CategoryOf(name) is "text" or "code" || (Path.GetExtension(name).ToLowerInvariant() is ".csv" or ".tsv" && size <= 2 * 1024 * 1024);

@@ -51,7 +51,11 @@ else
             </nav>
         }
 
-        @if (file)
+        @if (Model.Html is { } html)
+        {
+            <div class="mat-card md-public__doc"><article class="mat-card__body mat-prose md-doc">@Html.Raw(html)</article></div>
+        }
+        else if (file)
         {
             <div class="md-public__media">
                 @switch (preview)
@@ -60,16 +64,25 @@ else
                     case "video": <video src="@content" controls></video>; break;
                     case "audio": <audio src="@content" controls></audio>; break;
                     case "pdf": <iframe src="@content" title="@Model.Current.Name"></iframe>; break;
+                    case "markdown":
                     case "text": <pre data-text-src="@content">…</pre>; break;
                     default: <p class="md-muted">@L["Drive.Preview.None"]</p>; break;
                 }
             </div>
-            @if (Model.Link.Link.AllowDownload)
-            {
-                <div class="mat-btn-row mat-btn-row--plain">
+        }
+
+        @if (file)
+        {
+            <div class="mat-btn-row mat-btn-row--plain">
+                @if (Model.Link.Link.AllowDownload)
+                {
                     <a class="mat-btn mat-btn--primary" href="@content?download=true">@Ui.Icon("download")<span>@L["Drive.Download"]</span></a>
-                </div>
-            }
+                }
+                @if (preview == "markdown")
+                {
+                    <a class="mat-btn mat-btn--secondary" href="@Model.Base?f=@Model.Current.Id@(Model.Source ? "" : "&source=true")">@Ui.Icon(Model.Source ? "eye" : "code")<span>@L[Model.Source ? "Drive.Rendered" : "Drive.Source"]</span></a>
+                }
+            </div>
         }
         else
         {

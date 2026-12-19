@@ -71,7 +71,8 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
   Services/Files/ … Office/ Locations/ WebDav/ (as below), PeopleService (people copied from the host), PersonDataService (GDPR part), DriveSettings,
                              Files/AppItems (business layer of the API for apps), Files/AppSharing (its sharing over ShareService: My Drive only, the mail
                              ShareService.TellAsync, the addresses AppWeb/ShareService.WebAddress), Files/AppChanges (the feed: cursor "settled:delivered", settle 5 s,
-                             tombstones 90 days, reset; the wait every 2 s) + DriveSignals (a save wakes the waits of its drive), NameRules, Saves (device + app of a save), DriveHousekeeping (clean-up, numbers, usage)
+                             tombstones 90 days, reset; the wait every 2 s), Files/MarkdownView (a .md file as a page: Markdig without HTML, every address checked, relative links resolved in the drive through
+                             DriveAccess; GET /live/drive/view/{id}, Pages/Drive/View = /drive/view/{id}, the preview, links /l/…) + DriveSignals (a save wakes the waits of its drive), NameRules, Saves (device + app of a save), DriveHousekeeping (clean-up, numbers, usage)
   Services/Import/           DriveImportService: the move of another drive's rows with their ids (hard links of the bytes, once per source and person: table Import)
   Pages/                     Drive/, Drives/, Public/, Locations/, Office/, Admin/Locations, Admin/Activity, Shared/_Drive* partials, _MatDriveHead, _MatDriveShell
                              (#md-shell data-matdrive-base, menu New, texts, drive.js), _MatDriveMenu, _MatDriveLayout (inside IDriveHost.Layout: the head, the
@@ -146,7 +147,9 @@ tests/MatDrive.Tests         unit + database tests (PlatformTests: the definitio
 `AppDbContext.SaveChanges`), `UpdateState` (0 deleted, 1 created, 2 updated) for soft delete (`User`, `Drive`, `Node`, `StorageLocation`); the trash of the drive is
 `Node.TrashedDate`/`InTrash` (not UpdateState). A `Token` (uuid) for a security key (`UserSession.Token`, `ShareLink.Token`, `UploadSession.Token`).
 
-**Security**: every query of a node goes through `DriveAccess`; something a person may not see answers 404. Every change of `/live` needs the antiforgery header
+**Security**: every query of a node goes through `DriveAccess`; something a person may not see answers 404. A Markdown file becomes HTML only through `MarkdownView` (HTML in it is text, only http(s) and mailto
+links, pictures only from the Drive, a link to something the reader may not open is plain text); a new Markdig extension needs `MarkdownViewTests` to stay green, which hold the
+page to a list of elements and attributes. Every change of `/live` needs the antiforgery header
 `RequestVerificationToken`. File content is served with its own CSP (sandbox) and inline only for types that cannot run script (never HTML or SVG). Secrets
 (passwords of locations, the key of a binding entered by hand, kept by MatPlatform in `/data/matplatform/bindings.json`) are encrypted with DataProtection (keys in
 the volume); app passwords and API keys only as hashes. The Connections area and its form (`/api/connections/form`) are for administrators only

@@ -1,0 +1,40 @@
+@page "/drive/view/{id:long}"
+@model MatDrive.Pages.Drive.ViewModel
+@using MatDrive.Services.Files
+
+@section TopActions {
+    @if (Model.Preview == "markdown")
+    {
+        <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/drive/view/@Model.Id@(Model.Source ? "" : "?source=true")" aria-label="@L[Model.Source ? "Drive.Rendered" : "Drive.Source"]" data-tip="@L[Model.Source ? "Drive.Rendered" : "Drive.Source"]">@Ui.Icon(Model.Source ? "eye" : "code")</a>
+    }
+    @if (FileTypes.IsEditableText(Model.Node.Name, Model.Node.Size) && Model.Access.CanEdit)
+    {
+        <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/drive/edit/@Model.Id" aria-label="@L["Drive.EditAsText"]" data-tip="@L["Drive.EditAsText"]">@Ui.Icon("edit")</a>
+    }
+    <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Model.ContentUrl?download=true" aria-label="@L["Drive.Download"]" data-tip="@L["Drive.Download"]">@Ui.Icon("download")</a>
+    <a class="mat-btn mat-btn--secondary mat-btn--icon" href="@Where.Prefix/drive/item/@Model.Id" aria-label="@L["Drive.Details"]" data-tip="@L["Drive.Details"]">@Ui.Icon("info")</a>
+}
+
+@if (Model.Html is { } html)
+{
+    <div class="mat-card"><article class="mat-card__body mat-prose md-doc">@Html.Raw(html)</article></div>
+}
+else
+{
+    <div class="md-public__media">
+        @switch (Model.Preview)
+        {
+            case "image": <img src="@Model.ContentUrl" alt="@Model.Node.Name" />; break;
+            case "video": <video src="@Model.ContentUrl" controls></video>; break;
+            case "audio": <audio src="@Model.ContentUrl" controls></audio>; break;
+            case "pdf": <iframe src="@Model.ContentUrl" title="@Model.Node.Name"></iframe>; break;
+            case "markdown":
+            case "text": <pre>@Model.Text</pre>; break;
+            default: <p class="md-muted">@L["Drive.Preview.None"]</p>; break;
+        }
+    </div>
+}
+
+<div class="mat-btn-row">
+    <a class="mat-btn mat-btn--secondary" href="@Model.FolderUrl">@Ui.Icon("folder-open")<span>@L["Drive.ToFolder"]</span></a>
+</div>

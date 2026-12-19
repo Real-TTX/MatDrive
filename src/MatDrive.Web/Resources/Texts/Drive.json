@@ -75,6 +75,10 @@
   "Drive.Trash.Empty": { "en": "The trash is empty", "de": "Der Papierkorb ist leer" },
   "Drive.Trash.EmptyText": { "en": "Deleted files and folders wait here before they are gone for good.", "de": "Gelöschte Dateien und Ordner warten hier, bevor sie endgültig entfernt werden." },
   "Drive.Preview.None": { "en": "There is no preview for this file.", "de": "Für diese Datei gibt es keine Vorschau." },
+  "Drive.Source": { "en": "Show the source", "de": "Quelltext zeigen" },
+  "Drive.Rendered": { "en": "Show the page", "de": "Formatiert zeigen" },
+  "Drive.EditAsText": { "en": "Edit as text", "de": "Als Text bearbeiten" },
+  "Drive.ToFolder": { "en": "Go to the folder", "de": "Zum Ordner" },
 
   "Storage.Sub": { "en": "What takes the space of your drive", "de": "Was den Platz deiner Ablage belegt" },
   "Storage.NoLimit": { "en": "no limit", "de": "unbegrenzt" },

@@ -172,6 +172,35 @@ public sealed class DriveModuleTests
     }
 
     [DbFact]
+    public async Task The_links_of_a_Markdown_file_lead_to_MatClouds_addresses()
+    {
+        var connection = await TestDb.CreateAsync();
+        var data = Directory.CreateTempSubdirectory("matdrive-module-").FullName;
+        try
+        {
+            var cloud = new FakeCloud(connection, data);
+            var fay = cloud.Add(31, "Fay");
+            await using var app = await cloud.StartAsync(new DriveModule());
+            using var client = app.GetTestClient();
+            cloud.Current = new Actor(fay.Id, false, 70, "FAY-PC", "matnote");
+            async Task<AppItem> AddAsync(string name, string text)
+                => (await (await client.PostAsync(AppApi.Files + "?name=" + name, new ByteArrayContent(Encoding.UTF8.GetBytes(text)))).Content.ReadFromJsonAsync<AppItem>(AppApi.Json))!;
+            var tone = await AddAsync("Tone.md", "x");
+            var main = await AddAsync("Main.md", "# Main\n\n[tone](Tone.md) <b>x</b>");
+
+            cloud.Current = new Actor(fay.Id, false);
+            var answer = await client.GetStringAsync($"/Drive/live/drive/view/{main.Id}");
+            Assert.Contains($"/Drive/drive/view/{tone.Id}", answer);
+            Assert.DoesNotContain("<b>", System.Text.Json.JsonDocument.Parse(answer).RootElement.GetProperty("html").GetString());
+        }
+        finally
+        {
+            await TestDb.DropAsync(connection);
+            Directory.Delete(data, recursive: true);
+        }
+    }
+
+    [DbFact]
     public async Task Sharing_is_for_MatDrives_own_devices_finds_people_by_their_sign_in_name_and_names_MatClouds_addresses()
     {
         var connection = await TestDb.CreateAsync();

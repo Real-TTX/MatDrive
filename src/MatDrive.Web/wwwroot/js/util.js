@@ -1,5 +1,6 @@
 /* MatDrive – small helpers of the scripts of the explorer and the editor: texts, DOM, ids, requests, dialogs.
-   Everything a person typed goes into the page as text (textContent) or through the sanitizer of the app; never as HTML of the server. */
+   Everything a person typed goes into the page as text (textContent); the one HTML of the server is a Markdown file as a page (Services/Files/MarkdownView: HTML in the
+   file is text there, every address is checked). */
 
 let texts = null;
 

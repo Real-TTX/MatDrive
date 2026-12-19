@@ -19,7 +19,7 @@ the storage locations of a NAS, and office files that open in MatOffice. One con
 
 | Area | What you get |
 |---|---|
-| **My Drive** | Folders and files of every person; upload (also drag & drop and whole folders, large files in pieces), download, zip and unzip, preview, a text editor, move, copy, rename |
+| **My Drive** | Folders and files of every person; upload (also drag & drop and whole folders, large files in pieces), download, zip and unzip, preview (a Markdown file as a page whose links open the linked files), a text editor, move, copy, rename |
 | **Shared drives** | Drives of a team with members as Viewer, Editor or Manager; the files belong to the drive, not to a person |
 | **Sharing** | With people (viewer or editor) and through links: a password, an expiry date, and folder links that others can upload into |
 | **Versions** | Every upload of a file with the same name and every save keeps the old state; restore or download a version (kept for the days the administrator sets) |

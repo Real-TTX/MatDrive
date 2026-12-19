@@ -13,11 +13,14 @@ namespace MatDrive.Pages.Public;
 /// A shared link (<c>/l/&lt;secret&gt;</c>), for anybody who has it: a password first when the link has one; a file is shown (preview) and downloaded; a folder is browsed
 /// (<c>?f=</c> a folder below it), downloaded as zip, and – with the right to add – takes uploads. A link that is wrong, off or expired answers 404.
 /// </summary>
-public sealed class LinkModel(MatDriveDb db, PasswordService passwords, IDataProtectionProvider protection, CurrentPerson me, DriveOptions where) : PageModel
+public sealed class LinkModel(MatDriveDb db, BlobStore store, PasswordService passwords, IDataProtectionProvider protection, CurrentPerson me, DriveOptions where) : PageModel
 {
     [BindProperty(SupportsGet = true)] public Guid Token { get; set; }
 
     [BindProperty(SupportsGet = true, Name = "f")] public long? FolderId { get; set; }
+
+    /// <summary>A Markdown file as its text instead of the page.</summary>
+    [BindProperty(SupportsGet = true, Name = "source")] public bool Source { get; set; }
 
     [BindProperty] public string Password { get; set; } = string.Empty;
 
@@ -32,6 +35,9 @@ public sealed class LinkModel(MatDriveDb db, PasswordService passwords, IDataPro
     public NodePage Listing { get; private set; } = new([], 0);
 
     public string Base => where.At("/l/" + Token.ToString("N"));
+
+    /// <summary>The page of a Markdown file (<see cref="MarkdownView"/>), its links only to what the shared link shows.</summary>
+    public string? Html { get; private set; }
 
     public bool CanUpload => Link.Link.Role >= AccessRole.Editor && Link.Node.Kind == NodeKind.Folder;
 
@@ -91,6 +97,12 @@ public sealed class LinkModel(MatDriveDb db, PasswordService passwords, IDataPro
         if (Current.Kind == NodeKind.Folder)
         {
             Listing = await NodeService.ListFolderAsync(db, actor, Current.DriveId, Current.Id, new NodeQuery(null, null, "name", false, 1, 1000)) ?? new([], 0);
+        }
+
+        if (Current.Kind == NodeKind.File && !Source && FileTypes.PreviewOf(Current.Name, Current.Size) == "markdown"
+            && await FileService.ReadTextAsync(db, store, actor, Current.Id) is { Ok: true } read)
+        {
+            Html = await MarkdownView.RenderAsync(db, actor, Current, read.Value.Text, MarkdownAddresses.Link(Base));
         }
 
         if (FolderId is null)

@@ -137,7 +137,7 @@ public sealed class IndexModel(MatDriveDb db, LocationConnections connections) :
 
     public static string CategoryOf(LocationEntry e) => e.IsFolder ? FileTypes.Folder : FileTypes.CategoryOf(e.Name);
 
-    public static string PreviewOf(LocationEntry e) => e.IsFolder ? "none" : FileTypes.PreviewOf(e.Name, e.Size);
+    public static string PreviewOf(LocationEntry e) => e.IsFolder ? "none" : FileTypes.PlainPreviewOf(e.Name, e.Size);
 
     public static bool IsText(LocationEntry e) => !e.IsFolder && FileTypes.IsEditableText(e.Name, e.Size);
 

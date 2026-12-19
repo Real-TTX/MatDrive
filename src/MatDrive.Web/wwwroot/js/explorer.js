@@ -608,31 +608,45 @@ async function copyToLocation(ids, place, folder, where) {
 async function preview(item) {
   const all = items().filter(i => i.kind === 'file');
   let index = Math.max(0, all.findIndex(i => i.id === item.id));
+  const trail = []; // the files opened through the links of a Markdown file
+  let source = false;
   const stage = el('div', { class: 'md-preview__stage' });
   const name = el('h2', { class: 'md-preview__name' });
   const tools = el('div', { class: 'md-preview__tools' });
   const prev = el('button', { type: 'button', class: 'md-preview__nav md-preview__nav--prev', 'aria-label': t('Drive.Previous') }, icon('chevron-left'));
   const next = el('button', { type: 'button', class: 'md-preview__nav md-preview__nav--next', 'aria-label': t('Drive.Next') }, icon('chevron-right'));
   const close = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon md-preview__close', 'aria-label': t('Drive.Close') }, icon('x'));
-  const box = el('dialog', { class: 'md-preview', 'aria-label': t('Drive.Preview') }, el('header', { class: 'md-preview__head' }, name, tools, close), stage, prev, next);
+  const box = el('dialog', { class: 'md-preview', tabindex: '-1', 'aria-label': t('Drive.Preview') }, el('header', { class: 'md-preview__head' }, name, tools, close), stage, prev, next);
   document.body.append(box);
 
   const show = () => {
-    const it = all[index];
+    const it = trail.at(-1) ?? all[index];
     name.textContent = it.name;
-    prev.hidden = index <= 0;
-    next.hidden = index >= all.length - 1;
+    prev.hidden = trail.length > 0 || index <= 0;
+    next.hidden = trail.length > 0 || index >= all.length - 1;
     // replaceChildren turns null into the text "null": only the buttons that apply go in
     tools.replaceChildren(...[
+      trail.length ? el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm', onclick: () => { trail.pop(); source = false; show(); } }, icon('back'), el('span', { text: t('Drive.Back') })) : null,
+      it.preview === 'markdown' ? el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--icon mat-btn--sm', 'aria-pressed': String(source), 'aria-label': t(source ? 'Drive.Rendered' : 'Drive.Source'), 'data-tip': t(source ? 'Drive.Rendered' : 'Drive.Source'), onclick: () => { source = !source; show(); } }, icon(source ? 'eye' : 'code')) : null,
       it.opener ? el('a', { class: 'mat-btn mat-btn--primary mat-btn--sm', href: addr('/drive/open/') + it.id }, icon('external'), el('span', { text: t('Drive.OpenIn', it.opener) })) : null,
       it.office ? el('a', { class: 'mat-btn mat-btn--primary mat-btn--sm', href: addr('/office/open/') + it.id, target: '_blank', rel: 'noopener' }, icon('external'), el('span', { text: t('Drive.OpenInOffice') })) : null,
       it.text ? el('a', { class: 'mat-btn mat-btn--secondary mat-btn--sm', href: addr('/drive/edit/') + it.id }, icon('edit'), el('span', { text: t('Drive.EditText') })) : null,
       el('a', { class: 'mat-btn mat-btn--secondary mat-btn--icon mat-btn--sm', href: addr(`/files/${it.id}/content?download=true`), 'aria-label': t('Drive.Download'), 'data-tip': t('Drive.Download') }, icon('download')),
       el('a', { class: 'mat-btn mat-btn--secondary mat-btn--icon mat-btn--sm', href: addr('/drive/item/') + it.id, 'aria-label': t('Drive.Details'), 'data-tip': t('Drive.Details') }, icon('info')),
     ].filter(Boolean));
+    if (box.open && !box.contains(document.activeElement)) box.focus(); // the button that was pressed is another one now: the keys go on working
     const src = addr(`/files/${it.id}/content`);
     stage.replaceChildren();
-    switch (it.preview) {
+    switch (it.preview === 'markdown' && source ? 'text' : it.preview) {
+      case 'markdown': {
+        const page = el('article', { class: 'mat-prose md-doc md-preview__doc', text: t('Drive.Loading') });
+        stage.append(page);
+        request('GET', addr('/live/drive/view/') + it.id).then(r => {
+          if (r.html === null) { source = true; show(); return; }
+          page.replaceChildren(...new DOMParser().parseFromString(r.html, 'text/html').body.childNodes); // MarkdownView made it: no HTML of the file is in it
+        }).catch(e => { page.textContent = problem(e); });
+        break;
+      }
       case 'image': stage.append(el('img', { src, alt: it.name, class: 'md-preview__image' })); break;
       case 'video': stage.append(el('video', { src, controls: true, autoplay: true, class: 'md-preview__media' })); break;
       case 'audio': stage.append(el('div', { class: 'md-preview__audio' }, icon('file-audio', 'md-preview__big'), el('audio', { src, controls: true, autoplay: true }))); break;
@@ -653,12 +667,31 @@ async function preview(item) {
     }
   };
 
-  prev.addEventListener('click', () => { if (index > 0) { index--; show(); } });
-  next.addEventListener('click', () => { if (index < all.length - 1) { index++; show(); } });
+  const go = step => { if (trail.length || index + step < 0 || index + step >= all.length) return; index += step; source = false; show(); };
+  prev.addEventListener('click', () => go(-1));
+  next.addEventListener('click', () => go(1));
+
+  // a link of a Markdown file to another file opens it here, with a way back; to a place in the text it scrolls there
+  stage.addEventListener('click', async e => {
+    const link = e.target.closest('.md-doc a[href]');
+    if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (link.getAttribute('href').startsWith('#')) {
+      e.preventDefault();
+      stage.querySelector('#' + CSS.escape(decodeURIComponent(link.getAttribute('href').slice(1))))?.scrollIntoView({ block: 'start' });
+    } else if (link.dataset.mdOpen) {
+      e.preventDefault();
+      try {
+        trail.push(await request('GET', addr('/live/drive/view/') + link.dataset.mdOpen));
+        source = false;
+        show();
+        stage.scrollTop = 0;
+      } catch (error) { toast(problem(error), 'danger'); }
+    }
+  });
   close.addEventListener('click', () => box.close());
   box.addEventListener('keydown', e => {
-    if (e.key === 'ArrowLeft' && index > 0) { index--; show(); }
-    if (e.key === 'ArrowRight' && index < all.length - 1) { index++; show(); }
+    if (e.key === 'ArrowLeft') go(-1);
+    if (e.key === 'ArrowRight') go(1);
   });
   box.addEventListener('close', () => box.remove());
   show();

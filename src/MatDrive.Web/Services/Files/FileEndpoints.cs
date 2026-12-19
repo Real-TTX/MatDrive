@@ -239,6 +239,30 @@ public static class FileEndpoints
             }, Json);
         });
 
+        // ---- a Markdown file as a page, and where its links lead (the preview of the explorer) -------------------------------------
+        live.MapGet("/view/{id:long}", async (long id, HttpContext http, MatDriveDb db, BlobStore store, DriveOptions where, CurrentPerson me) =>
+        {
+            var actor = Actor.Of(me.RequiredId);
+            if (await DriveAccess.FindAsync(db, actor, id, ct: http.RequestAborted) is not { Node: { Kind: NodeKind.File } node } access)
+            {
+                return Results.NotFound();
+            }
+
+            var preview = FileTypes.PreviewOf(node.Name, node.Size);
+            string? html = null;
+            if (preview == "markdown" && await FileService.ReadTextAsync(db, store, actor, id, http.RequestAborted) is { Ok: true } read)
+            {
+                html = await MarkdownView.RenderAsync(db, actor, node, read.Value.Text, MarkdownAddresses.Drive(where), http.RequestAborted);
+            }
+
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Json(new
+            {
+                node.Id, kind = "file", node.Name, category = FileTypes.CategoryOf(node.Name, node.MimeType), preview, html,
+                text = access.CanEdit && FileTypes.IsEditableText(node.Name, node.Size),
+            }, Json);
+        });
+
         // ---- the text editor --------------------------------------------------------------------------------------------------
         live.MapGet("/text/{id:long}", async (long id, HttpContext http, MatDriveDb db, BlobStore store, CurrentPerson me) =>
         {

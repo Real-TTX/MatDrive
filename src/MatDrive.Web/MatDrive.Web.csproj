@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <PackageReference Include="FluentFTP" Version="54.2.0" />
+    <!-- Markdown files as a page (Services/Files/MarkdownView) -->
+    <PackageReference Include="Markdig" Version="0.*" />
     <!-- MatUi's Razor helpers and the toolkit's files (MatDesign docs/RAZOR.md): the forms, lists and tabs of the product, no copy of them here -->
     <PackageReference Include="MatUi" Version="$(MatUiVersion)" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.*" />

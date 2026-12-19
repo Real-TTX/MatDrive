@@ -19,7 +19,7 @@ Read on 2026-12-12 from MatCloud `origin/dev` `799a009` (`src/Apps/MatCloud.Apps
 | Data | tables `DriveSpace`, `DriveNode`, `DriveNodeVersion`, `DriveBlob`, `DriveStar`, `DriveVisit`, `DriveUpload` + sequence `DriveRevision` in MatCloud's one model (schema `public`) | `Drive`, `DriveMember`, `Node`, `NodeVersion`, `NodeShare`, `ShareLink`, `NodeStar`, `NodeVisit`, `Activity`, `StorageLocation(+Access)`, `UploadSession`, `Person`, `Setting` in the schema `matdrive` (since this change) |
 | Bytes | content-addressed: `/data/drive/blobs/ab/cd/<sha256>`, one file per content for the installation (`DriveBlob`), swept an hour after the last version naming it is gone | one file per version: `<files>/files/ab/cd/<guid>`, deleted with its version |
 | Who reaches what | one account, its own drive only; an administrator has no access | My Drive, shared drives by membership, items by shares and links (`DriveAccess`); an administrator has no access to the files of others |
-| Devices | the device token of app `drive` and its guests `write`, `calc`, `show`, `sync`, `pdf`, `matnote` (a MatNote server; the grant, `DriveContract.GuestApps`) | WebDAV with app passwords; since this change also the API for apps (below) |
+| Devices | the device token of app `drive` and its guests `write`, `calc`, `show`, `sync`, `pdf`, `matnote` (a MatNote server), `shred` (ThixShred, its certificates of erasure; the grant, `DriveContract.GuestApps`) | WebDAV with app passwords; since this change also the API for apps (below) |
 | Other modules | `DriveApps` = `note` and `DriveOf` (MatCloud.Modules 1.7, since module 1.9.0): MatNote's module keeps the notes of a person as files in My Drive, also without them in the browser (`NeighbourDrive`: the business layer of the API for apps; its versions say "MatNote"). MatCloud asks the switches, the account and its space |
 | Clients | ThixOffice (ThixWrite, ThixCalc, ThixShow, and ThixMail's drive folders), ThixPdf, ThixShot, ThixSync – each with a copy of `MatCloud.Contract` (Matthix.Apps) | the browser, WebDAV clients, MatOffice |
 
@@ -56,7 +56,7 @@ Every item is ported into MatDrive, never kept in MatCloud (PRODUCT-MODULES.md s
   version), MatDrive.Web asks the seam `IFileOpeners` (MatCloud: `CloudFileOpeners` over `ICloudFiles`), opens a file at `/drive/open/{id}` and makes a new one
   in "New" (`IFileOpeners.CreatorsAsync`: "Neues Dokument", "Neue Tabelle", "Neue Präsentation" – an empty file, opened in the app that writes it).
 - **The switch of the app, the grant to the office apps, the device token, MatCloud's limits by variables** (`MATCLOUD_DRIVE_QUOTA_GB`, `MATCLOUD_DRIVE_MAX_FILE_MB`):
-  the host's. The adapter sets `GuestApps = write, calc, show, sync, pdf, matnote`, maps the API with `IDeviceRoutes.ForApp(routes, "drive", guests: true)` and writes the
+  the host's. The adapter sets `GuestApps = write, calc, show, sync, pdf, matnote, shred`, maps the API with `IDeviceRoutes.ForApp(routes, "drive", guests: true)` and writes the
   limits into `matdrive.Setting` (default quota, largest file) and `VersionDays = 0` (MatCloud keeps every version).
 
 ## 3. What MatDrive does that MatCloud's Drive does not (MatCloud gets it with the module)
@@ -184,7 +184,7 @@ before, the real host).
 - **Done (12.12.2026):** the adapter `MatDrive.CloudModule`, the packages `MatDrive.Web` + `MatDrive.CloudModule` (one version `MatDriveModuleVersion`,
   `.github/workflows/module.yml`, tag `MatDrive.Module/v<x>`), the import of section 5, the redirects of `/Drive`, the module's menu. MatCloud's side is a pull
   request (`MatDriveModuleVersion`, `MatCloud.Apps.Drive` retired: its tables stay for the move, its pages and API are gone); merged only after the owner's review.
-- **The grants** stayed as they were: `GuestApps` = write, calc, show, sync, pdf (`DriveContract.GuestApps`; since module 1.7.0 also `matnote`, a MatNote server that keeps notes as files, MatNote `docs/DRIVE.md`), `ReadingGuestApps` none. Storage locations and
+- **The grants** stayed as they were: `GuestApps` = write, calc, show, sync, pdf (`DriveContract.GuestApps`; since module 1.7.0 also `matnote`, a MatNote server that keeps notes as files, MatNote `docs/DRIVE.md`; since 1.10.0 `shred`, ThixShred with its certificates), `ReadingGuestApps` none. Storage locations and
   WebDAV are off in MatCloud (`DriveOptions.Locations = false`, no `/dav`); the office editor in MatCloud is the module `office` of MatOffice (file handlers, not `office.edit`).
 - **MatUi's Razor kit** (MatUi 0.18.0, English and German): the forms, lists and tabs of MatDrive.Web and of the shell are MatUi's helpers since
   MatDrive.Module 1.1.0 (no own copies any more, `MatUiKitTests`). A host links `UiAssets.Stylesheets` (MatCloud does); the explorer's table/gallery switch

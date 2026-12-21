@@ -50,8 +50,7 @@ public static class ActivityLog
             return null;
         }
 
-        var prefix = access.Node.Path;
-        var ids = db.Nodes.IgnoreQueryFilters().Where(n => n.Path.StartsWith(prefix)).Select(n => n.Id);
+        var ids = NodeService.Subtree(db, access.Node).IgnoreQueryFilters().Select(n => n.Id);
         return await Rows(db, db.Activities.Where(a => a.NodeId != null && ids.Contains(a.NodeId.Value)), count, ct);
     }
 

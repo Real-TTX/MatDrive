@@ -96,6 +96,8 @@ links, activity, versions, editor and search on (they cost nothing); storage loc
     cursor then reads `"settled:delivered"` (`"4711:4720"`), an opaque string for the client. A page full of young changes still moves on (one large operation).
     A file comes with its content or not at all (since module 1.10.1: the node, its first version and the used space are one transaction,
     `MatDriveDb.AsOneStepAsync`), so an item of the feed or of a list can be fetched at once; the transaction is far shorter than the settle time.
+    What earlier requests left half-made (a node with the path "/", a file without a current version) is put right at the start and with the housekeeping since
+    1.10.2 (`NodeRepair`); the repaired items come through the feed as changes.
   - `GET /api/v1/drive/changes/wait?cursor=&timeout=` (seconds, 0–90, default 55) → `{"changed":true,"cursor":"<the cursor sent>"}` as soon as there is a change
     beyond what was delivered (or the young ones settled, so the cursor can move on), else `changed: false` after the timeout. It looks every 2 s (index
     `IX_Node_DriveId_ChangeSeq`, `IX_NodeTombstone_DriveId_ChangeSeq`) and at once when this process saved a node of the drive (`DriveSignals`, from

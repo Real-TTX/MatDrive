@@ -175,7 +175,8 @@ public sealed class MaintenanceService(IServiceScopeFactory scopes, ILogger<Main
     {
         using var scope = scopes.CreateScope();
         var result = await scope.ServiceProvider.GetRequiredService<InstanceService>().CleanUpAsync(ct);
-        logger.LogInformation("Housekeeping: {Sessions} old sessions, {Items} items of the trash and {Versions} old versions removed.", result.Sessions, result.Items, result.Versions);
+        logger.LogInformation("Housekeeping: {Sessions} old sessions, {Items} items of the trash and {Versions} old versions removed; {Repaired} half-made items put right, {WithoutContent} files have no content.",
+            result.Sessions, result.Items, result.Versions, result.Repaired, result.WithoutContent);
     }
 }
 

@@ -20,7 +20,7 @@
     <MatDriveMinor>1</MatDriveMinor>
 
     <!-- The module MatCloud takes (MatDrive.Web + MatDrive.CloudModule, one version, workflow module.yml, tag MatDrive.Module/v<version>): SemVer of its own. -->
-    <MatDriveModuleVersion>1.10.1</MatDriveModuleVersion>
+    <MatDriveModuleVersion>1.10.2</MatDriveModuleVersion>
 
     <!-- MatCloud's module contract the adapter is built against (GitHub Packages, nuget.config): its major is the one MatCloud checks at the start. -->
     <MatCloudModulesVersion>1.7.0</MatCloudModulesVersion>

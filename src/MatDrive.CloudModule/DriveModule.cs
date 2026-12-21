@@ -136,6 +136,12 @@ public sealed class DriveModule : ICloudModule
     public async Task<int> MaintainAsync(IServiceProvider services, CancellationToken ct)
     {
         var cleaned = await DriveHousekeeping.CleanUpAsync(services.GetRequiredService<MatDriveDb>(), services.GetRequiredService<BlobStore>(), ct);
+        if (cleaned.Repaired + cleaned.WithoutContent > 0)
+        {
+            services.GetRequiredService<ILogger<DriveModule>>().LogInformation("MatDrive: {Repaired} half-made items put right, {WithoutContent} files have no content.",
+                cleaned.Repaired, cleaned.WithoutContent);
+        }
+
         return cleaned.Items + cleaned.Versions + cleaned.Uploads;
     }
 

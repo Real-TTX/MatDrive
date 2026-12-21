@@ -30,8 +30,8 @@ public sealed record InstanceSnapshot(
 public sealed record StorageSettings(bool RegistrationOpen, string? PublicUrl, long DefaultQuotaBytes, long MaxUploadBytes, int TrashDays, int VersionDays,
     string? AppsUrl = null, bool PublicUrlFixed = false, bool AppsUrlFixed = false);
 
-/// <summary>What the housekeeping removed.</summary>
-public sealed record CleanUpResult(int Sessions, int Items, int Versions, int Uploads);
+/// <summary>What the housekeeping removed, how many half-made items it put right and how many files have no content.</summary>
+public sealed record CleanUpResult(int Sessions, int Items, int Versions, int Uploads, int Repaired, int WithoutContent);
 
 /// <summary>
 /// The installation as a whole: its numbers, the settings of the system (registration, public address, space, trash, versions), the state of the database and
@@ -218,6 +218,6 @@ public sealed class InstanceService(AppDbContext db, MatDriveDb drive, AccountSe
     {
         var sessions = await db.Sessions.Where(x => x.IsRevoked || x.ExpiresDate < DateTime.UtcNow.AddDays(-1)).ExecuteDeleteAsync(ct);
         var files = await DriveHousekeeping.CleanUpAsync(drive, store, ct);
-        return new CleanUpResult(sessions, files.Items, files.Versions, files.Uploads);
+        return new CleanUpResult(sessions, files.Items, files.Versions, files.Uploads, files.Repaired, files.WithoutContent);
     }
 }

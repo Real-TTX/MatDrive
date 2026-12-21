@@ -158,8 +158,8 @@ public sealed class DriveMove(IModuleDatabase database, IModuleFiles files, IClo
 
 /// <summary>
 /// At the start of the server, after the host's migrations: MatCloud's limits of the Drive (<c>MATCLOUD_DRIVE_QUOTA_GB</c>, default 10, 0 = none;
-/// <c>MATCLOUD_DRIVE_MAX_FILE_MB</c>, default 2048) become MatDrive's settings with every version kept and the trash for 30 days, as the old Drive did; then
-/// the old Drive moves in (<see cref="DriveMove"/>). The start waits for it, so no request meets a half-moved drive.
+/// <c>MATCLOUD_DRIVE_MAX_FILE_MB</c>, default 2048) become MatDrive's settings with every version kept and the trash for 30 days, as the old Drive did; nodes
+/// without a path get theirs (<see cref="NodeRepair.PathsAsync"/>); then the old Drive moves in (<see cref="DriveMove"/>). The start waits for it, so no request meets a half-moved drive.
 /// </summary>
 public sealed class DriveStart(IServiceScopeFactory scopes, ILogger<DriveStart> logger) : IHostedService
 {
@@ -170,6 +170,7 @@ public sealed class DriveStart(IServiceScopeFactory scopes, ILogger<DriveStart> 
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<MatDriveDb>();
             await ApplyLimitsAsync(db, cancellationToken);
+            await NodeRepair.PathsAsync(db, cancellationToken);
             await scope.ServiceProvider.GetRequiredService<DriveMove>().RunAsync(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

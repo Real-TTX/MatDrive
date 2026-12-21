@@ -272,7 +272,7 @@ public static partial class LocationService
             }
 
             nodes.Add(access.Node);
-            bytes += await NodeService.SubtreeBytesAsync(db, access.Node.Path, ct, currentOnly: true);
+            bytes += await NodeService.SubtreeBytesAsync(db, access.Node, ct, currentOnly: true);
         }
 
         return await Guard(connections, context, async () =>

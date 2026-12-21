@@ -55,11 +55,16 @@ public static class MatDriveWeb
         return services;
     }
 
-    /// <summary>Runs MatDrive's migrations (schema matdrive, history matdrive.__EFMigrationsHistory) on the host's database.</summary>
+    /// <summary>
+    /// Runs MatDrive's migrations (schema matdrive, history matdrive.__EFMigrationsHistory) on the host's database, and gives nodes without a path theirs before the first
+    /// request (<see cref="NodeRepair.PathsAsync"/>; a host that migrates by itself calls that at its start).
+    /// </summary>
     public static async Task MigrateMatDriveAsync(this IServiceProvider services, CancellationToken ct = default)
     {
         using var scope = services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<MatDriveDb>().Database.MigrateAsync(ct);
+        var db = scope.ServiceProvider.GetRequiredService<MatDriveDb>();
+        await db.Database.MigrateAsync(ct);
+        await NodeRepair.PathsAsync(db, ct);
     }
 
     /// <summary>The Razor Pages of MatDrive.Web, as page names (<c>/Drive/Index</c>, <c>/Drives/Edit</c>): what a host serves of MatDrive, and checks against its own pages.</summary>

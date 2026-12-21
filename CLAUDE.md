@@ -72,7 +72,7 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
                              Files/AppItems (business layer of the API for apps), Files/AppSharing (its sharing over ShareService: My Drive only, the mail
                              ShareService.TellAsync, the addresses AppWeb/ShareService.WebAddress), Files/AppChanges (the feed: cursor "settled:delivered", settle 5 s,
                              tombstones 90 days, reset; the wait every 2 s), Files/MarkdownView (a .md file as a page: Markdig without HTML, every address checked, relative links resolved in the drive through
-                             DriveAccess; GET /live/drive/view/{id}, Pages/Drive/View = /drive/view/{id}, the preview, links /l/…) + DriveSignals (a save wakes the waits of its drive), NameRules, Saves (device + app of a save; IsSync: nothing for "Recent"), DriveHousekeeping (clean-up, numbers, usage)
+                             DriveAccess; GET /live/drive/view/{id}, Pages/Drive/View = /drive/view/{id}, the preview, links /l/…) + DriveSignals (a save wakes the waits of its drive), NameRules, Saves (device + app of a save; IsSync: nothing for "Recent"), DriveHousekeeping (clean-up, numbers, usage), NodeRepair (what requests left half-made before 1.10.1: paths "/", files without a current version)
   Services/Import/           DriveImportService: the move of another drive's rows with their ids (hard links of the bytes, once per source and person: table Import)
   Pages/                     Drive/, Drives/, Public/, Locations/, Office/, Admin/Locations, Admin/Activity, Shared/_Drive* partials, _MatDriveHead, _MatDriveShell
                              (#md-shell data-matdrive-base, menu New, texts, drive.js), _MatDriveMenu, _MatDriveLayout (inside IDriveHost.Layout: the head, the
@@ -154,6 +154,14 @@ nothing. A file is added only with its first version (`FileService.AddFileAsync`
 the bytes are written, copied and read before it and replaced bytes are removed after it; the used space (the row of the drive, where the saves of a drive wait for each
 other) comes before the last write of the node, whose change number the feed passes after `ChangeSettle`; the folder above is touched afterwards; the name lock is held until
 the step is done. `DriveSignals` wake after the commit. Tests: `OneStepTests`.
+
+**Subtrees** (`NodeService.Subtree`): a node and everything below it are asked for only through it, never with an own `Path.StartsWith` (a delete, the trash, a move, a restore,
+a zip, the bytes of a subtree, the activity of a folder). A path that does not end with the node's own id is not its own: `/` (`NodeRepair.NoPath`), left by a request that
+broke off between the two writes of a new node before 1.10.1, is the beginning of every path of every drive, so the subtree is then the node alone, and a share on such a node
+shows nothing below it (`NodeService.Visible`). `NodeRepair` puts them right: the paths at the start (`MigrateMatDriveAsync`, MatCloud's `DriveStart`) and with the
+housekeeping, before the trash runs out (every path anew from the folders, one statement, only below a lost node, with the trash of a folder above); with the housekeeping a
+file without a current version gets its newest version whose bytes are there. A file without any version stays as it is (a new upload of its name fills it, a sync client
+does not take a clean-up for a delete); the housekeeping counts both (`DriveCleanUp.Repaired`, `WithoutContent`, in the log of both hosts). Tests: `NodeRepairTests`.
 
 **Security**: every query of a node goes through `DriveAccess`; something a person may not see answers 404. A Markdown file becomes HTML only through `MarkdownView` (HTML in it is text, only http(s) and mailto
 links, pictures only from the Drive, a link to something the reader may not open is plain text); a new Markdig extension needs `MarkdownViewTests` to stay green, which hold the

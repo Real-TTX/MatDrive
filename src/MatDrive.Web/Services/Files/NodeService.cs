@@ -128,7 +128,7 @@ public static class NodeService
     public static IQueryable<Node> Visible(MatDriveDb db, long userId)
     {
         var drives = DriveAccess.DrivesOf(db, userId).Select(d => d.Id);
-        var sharedPaths = db.NodeShares.Where(s => s.UserId == userId).Select(s => s.Node!.Path);
+        var sharedPaths = db.NodeShares.Where(s => s.UserId == userId).Select(s => s.Node!.Path).Where(p => p != NodeRepair.NoPath);
         return db.Nodes.Where(n => !n.InTrash && (drives.Contains(n.DriveId) || sharedPaths.Any(p => n.Path.StartsWith(p))));
     }
 
@@ -198,6 +198,16 @@ public static class NodeService
     private static string Pattern(string text) => "%" + text.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
 
     // ---- the path ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A node and everything below it, found by the paths: the only way to ask for a subtree. A path that does not end with the node itself is not its own: "/"
+    /// (<see cref="NodeRepair.NoPath"/>) is the beginning of every path, and a delete, a zip or a list by it would take in every drive. Then it is the node alone.
+    /// </summary>
+    internal static IQueryable<Node> Subtree(MatDriveDb db, Node node)
+    {
+        var (id, path) = (node.Id, node.Path);
+        return path.EndsWith($"/{id}/", StringComparison.Ordinal) ? db.Nodes.Where(n => n.Path.StartsWith(path)) : db.Nodes.Where(n => n.Id == id);
+    }
 
     /// <summary>The folders above a node that the person may open (a shared folder starts the path where the access starts).</summary>
     public static async Task<IReadOnlyList<Crumb>> PathAsync(MatDriveDb db, Actor actor, Node node, CancellationToken ct = default)
@@ -404,6 +414,7 @@ public static class NodeService
                 continue;
             }
 
+            var subtree = Subtree(db, node);
             var oldPath = node.Path;
             var oldDrive = node.DriveId;
             var oldParent = node.ParentId;
@@ -416,11 +427,11 @@ public static class NodeService
             await db.SaveChangesAsync(ct);
 
             // everything below goes with it
-            await db.Nodes.IgnoreQueryFilters().Where(n => n.Id != node.Id && n.Path.StartsWith(oldPath))
+            await subtree.IgnoreQueryFilters().Where(n => n.Id != node.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(n => n.Path, n => newPath + n.Path.Substring(oldPath.Length)).SetProperty(n => n.DriveId, toDrive), ct);
             if (oldDrive != toDrive)
             {
-                var bytes = await SubtreeBytesAsync(db, newPath, ct);
+                var bytes = await SubtreeBytesAsync(db, node, ct);
                 await DriveService.AddUsedAsync(db, oldDrive, -bytes, ct);
                 await DriveService.AddUsedAsync(db, toDrive, bytes, ct);
             }
@@ -465,7 +476,7 @@ public static class NodeService
                 return Outcome<int>.Fail(Text.T("Files.CopyIntoItself", access.Node.Name));
             }
 
-            var bytes = await SubtreeBytesAsync(db, access.Node.Path, ct, currentOnly: true);
+            var bytes = await SubtreeBytesAsync(db, access.Node, ct, currentOnly: true);
             if (!await FileService.HasRoomAsync(db, toDrive, bytes, ct))
             {
                 return Outcome<int>.Fail(Text.T("Files.QuotaFull"));
@@ -507,7 +518,7 @@ public static class NodeService
             return Outcome<Node>.Fail(Text.T("Files.NameTaken", clean));
         }
 
-        var bytes = await SubtreeBytesAsync(db, access.Node.Path, ct, currentOnly: true);
+        var bytes = await SubtreeBytesAsync(db, access.Node, ct, currentOnly: true);
         if (!await FileService.HasRoomAsync(db, toDrive, bytes, ct))
         {
             return Outcome<Node>.Fail(Text.T("Files.QuotaFull"));
@@ -585,8 +596,7 @@ public static class NodeService
             node.InTrash = true;
             ActivityLog.Add(db, actor.UserId, "trash", node);
             await db.SaveChangesAsync(ct);
-            var prefix = node.Path;
-            await db.Nodes.Where(n => n.Path.StartsWith(prefix)).ExecuteUpdateAsync(s => s.SetProperty(n => n.InTrash, true), ct);
+            await Subtree(db, node).ExecuteUpdateAsync(s => s.SetProperty(n => n.InTrash, true), ct);
             if (node.ParentId is { } p)
             {
                 await TouchFolderAsync(db, p, actor.UserId, ct);
@@ -615,12 +625,13 @@ public static class NodeService
             if (node.ParentId is not null && (parent is null || parent.InTrash))
             {
                 // the folder is gone: back to the top of the drive
+                var subtree = Subtree(db, node);
                 var oldPath = node.Path;
                 var newPath = "/" + node.Id + "/";
                 node.ParentId = null;
                 node.Path = newPath;
                 await db.SaveChangesAsync(ct);
-                await db.Nodes.Where(n => n.Id != node.Id && n.Path.StartsWith(oldPath)).ExecuteUpdateAsync(s => s.SetProperty(n => n.Path, n => newPath + n.Path.Substring(oldPath.Length)), ct);
+                await subtree.Where(n => n.Id != node.Id).ExecuteUpdateAsync(s => s.SetProperty(n => n.Path, n => newPath + n.Path.Substring(oldPath.Length)), ct);
             }
 
             node.Name = await FreeNameAsync(db, node.DriveId, node.ParentId, node.Name, node.Id, ct);
@@ -631,7 +642,7 @@ public static class NodeService
             await db.SaveChangesAsync(ct);
 
             // everything below comes back, except what was put into the trash on its own
-            var below = await db.Nodes.Where(n => n.Path.StartsWith(node.Path) && n.Id != node.Id).Select(n => new { n.Id, n.Path, n.TrashedDate }).ToListAsync(ct);
+            var below = await Subtree(db, node).Where(n => n.Id != node.Id).Select(n => new { n.Id, n.Path, n.TrashedDate }).ToListAsync(ct);
             var stillTrashed = below.Where(n => n.TrashedDate != null).Select(n => n.Path).ToList();
             var back = below.Where(n => n.TrashedDate == null && !stillTrashed.Any(p => n.Path.StartsWith(p, StringComparison.Ordinal))).Select(n => n.Id).ToList();
             if (back.Count > 0)
@@ -674,11 +685,11 @@ public static class NodeService
     /// <summary>Removes a node and everything below it from the database (the housekeeping and "delete forever"); answers the blobs.</summary>
     internal static async Task<IReadOnlyList<Guid>> RemoveSubtreeAsync(MatDriveDb db, Node node, CancellationToken ct)
     {
-        var prefix = node.Path;
-        var ids = db.Nodes.IgnoreQueryFilters().Where(n => n.Path.StartsWith(prefix)).Select(n => n.Id);
+        var subtree = Subtree(db, node).IgnoreQueryFilters();
+        var ids = subtree.Select(n => n.Id);
         var versions = await db.NodeVersions.Where(v => ids.Contains(v.NodeId)).Select(v => new { v.BlobId, v.Size }).ToListAsync(ct);
         await db.Activities.Where(a => a.NodeId != null && ids.Contains(a.NodeId.Value)).ExecuteUpdateAsync(s => s.SetProperty(a => a.NodeId, (long?)null), ct);
-        await db.Nodes.IgnoreQueryFilters().Where(n => n.Path.StartsWith(prefix)).ExecuteDeleteAsync(ct);
+        await subtree.ExecuteDeleteAsync(ct);
         await DriveService.AddUsedAsync(db, node.DriveId, -versions.Sum(v => v.Size), ct);
         return versions.Select(v => v.BlobId).ToList();
     }
@@ -827,10 +838,10 @@ public static class NodeService
         return Text.T("Files.CopyOf", stem) + ext;
     }
 
-    /// <summary>The bytes below a path (every version, or only the current ones).</summary>
-    internal static async Task<long> SubtreeBytesAsync(MatDriveDb db, string path, CancellationToken ct, bool currentOnly = false)
+    /// <summary>The bytes of a node and everything below it (every version, or only the current ones).</summary>
+    internal static async Task<long> SubtreeBytesAsync(MatDriveDb db, Node node, CancellationToken ct, bool currentOnly = false)
     {
-        var nodes = db.Nodes.IgnoreQueryFilters().Where(n => n.Path.StartsWith(path));
+        var nodes = Subtree(db, node).IgnoreQueryFilters();
         if (currentOnly)
         {
             return await nodes.Where(n => !n.InTrash).SumAsync(n => n.Size, ct);

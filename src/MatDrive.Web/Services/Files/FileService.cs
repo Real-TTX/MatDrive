@@ -132,7 +132,7 @@ public static class FileService
     {
         var node = NodeService.NewNode(userId, driveId, folder, NodeKind.File, name);
         node.MimeType = FileTypes.MimeOf(name);
-        node.TextContent = await TextStartAsync(store, name, blob, ct);
+        node.TextContent = await TextStartAsync(store, name, blob.BlobId, blob.Size, ct);
         return await AddFileAsync(db, store, node, folder, NewVersion(blob, node.MimeType, source, userId), ("upload", null), ct);
     }
 
@@ -173,7 +173,7 @@ public static class FileService
     /// </summary>
     private static async Task<NodeVersion> AddVersionAsync(MatDriveDb db, BlobStore store, long? userId, Node node, StoredBlob blob, string source, TimeSpan? coalesce, CancellationToken ct)
     {
-        var text = await TextStartAsync(store, node.Name, blob, ct);
+        var text = await TextStartAsync(store, node.Name, blob.BlobId, blob.Size, ct);
         Guid? replaced = null;
         var version = await WithBytesAsync(db, store, blob.BlobId, async () =>
         {
@@ -268,8 +268,8 @@ public static class FileService
     }
 
     /// <summary>The beginning of a text file for the search, null for any other file.</summary>
-    private static async Task<string?> TextStartAsync(BlobStore store, string name, StoredBlob blob, CancellationToken ct)
-        => FileTypes.IsIndexable(name, blob.Size) ? await ReadTextStartAsync(store, blob.BlobId, 20000, ct) : null;
+    internal static async Task<string?> TextStartAsync(BlobStore store, string name, Guid blob, long size, CancellationToken ct)
+        => FileTypes.IsIndexable(name, size) ? await ReadTextStartAsync(store, blob, 20000, ct) : null;
 
     /// <summary>
     /// Writes a file at a place by name (WebDAV PUT, MatOffice save): a new file, or a new version of the file of that name. <paramref name="ifMatch"/> (an ETag)
@@ -607,7 +607,7 @@ public static class FileService
         {
             foreach (var root in roots)
             {
-                var below = await db.Nodes.AsNoTracking().Where(n => n.Path.StartsWith(root.Path) && !n.InTrash).ToListAsync(ct);
+                var below = await NodeService.Subtree(db, root).AsNoTracking().Where(n => !n.InTrash).ToListAsync(ct);
                 var byId = below.ToDictionary(n => n.Id);
                 foreach (var n in below.OrderBy(n => n.Path.Length))
                 {

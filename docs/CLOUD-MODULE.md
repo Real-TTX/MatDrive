@@ -19,7 +19,7 @@ Read on 2026-12-12 from MatCloud `origin/dev` `799a009` (`src/Apps/MatCloud.Apps
 | Data | tables `DriveSpace`, `DriveNode`, `DriveNodeVersion`, `DriveBlob`, `DriveStar`, `DriveVisit`, `DriveUpload` + sequence `DriveRevision` in MatCloud's one model (schema `public`) | `Drive`, `DriveMember`, `Node`, `NodeVersion`, `NodeShare`, `ShareLink`, `NodeStar`, `NodeVisit`, `Activity`, `StorageLocation(+Access)`, `UploadSession`, `Person`, `Setting` in the schema `matdrive` (since this change) |
 | Bytes | content-addressed: `/data/drive/blobs/ab/cd/<sha256>`, one file per content for the installation (`DriveBlob`), swept an hour after the last version naming it is gone | one file per version: `<files>/files/ab/cd/<guid>`, deleted with its version |
 | Who reaches what | one account, its own drive only; an administrator has no access | My Drive, shared drives by membership, items by shares and links (`DriveAccess`); an administrator has no access to the files of others |
-| Devices | the device token of app `drive` and its guests `write`, `calc`, `show`, `sync`, `pdf`, `matnote` (a MatNote server), `shred` (ThixShred, its certificates of erasure; the grant, `DriveContract.GuestApps`) | WebDAV with app passwords; since this change also the API for apps (below) |
+| Devices | the device token of app `drive` and its guests `write`, `calc`, `show`, `sync`, `pdf`, `matnote` (a MatNote server), `data` (ThixData, its databases), `shred` (ThixShred, its certificates of erasure; the grant, `DriveContract.GuestApps`) | WebDAV with app passwords; since this change also the API for apps (below) |
 | Other modules | `DriveApps` = `note` and `DriveOf` (MatCloud.Modules 1.7, since module 1.9.0): MatNote's module keeps the notes of a person as files in My Drive, also without them in the browser (`NeighbourDrive`: the business layer of the API for apps; its versions say "MatNote"). MatCloud asks the switches, the account and its space |
 | Clients | ThixOffice (ThixWrite, ThixCalc, ThixShow, and ThixMail's drive folders), ThixPdf, ThixShot, ThixSync – each with a copy of `MatCloud.Contract` (Matthix.Apps) | the browser, WebDAV clients, MatOffice |
 
@@ -56,7 +56,7 @@ Every item is ported into MatDrive, never kept in MatCloud (PRODUCT-MODULES.md s
   version), MatDrive.Web asks the seam `IFileOpeners` (MatCloud: `CloudFileOpeners` over `ICloudFiles`), opens a file at `/drive/open/{id}` and makes a new one
   in "New" (`IFileOpeners.CreatorsAsync`: "Neues Dokument", "Neue Tabelle", "Neue Präsentation" – an empty file, opened in the app that writes it).
 - **The switch of the app, the grant to the office apps, the device token, MatCloud's limits by variables** (`MATCLOUD_DRIVE_QUOTA_GB`, `MATCLOUD_DRIVE_MAX_FILE_MB`):
-  the host's. The adapter sets `GuestApps = write, calc, show, sync, pdf, matnote, shred`, maps the API with `IDeviceRoutes.ForApp(routes, "drive", guests: true)` and writes the
+  the host's. The adapter sets `GuestApps = write, calc, show, sync, pdf, matnote, shred, data`, maps the API with `IDeviceRoutes.ForApp(routes, "drive", guests: true)` and writes the
   limits into `matdrive.Setting` (default quota, largest file) and `VersionDays = 0` (MatCloud keeps every version).
 
 ## 3. What MatDrive does that MatCloud's Drive does not (MatCloud gets it with the module)

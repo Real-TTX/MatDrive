@@ -25,8 +25,8 @@ public sealed class DriveModule : ICloudModule
     public const string HomePath = "/Drive";
 
     /// <summary>The apps whose devices reach the Drive of their account besides MatDrive's own (MatCloud's <c>DriveContract.GuestApps</c>); <c>matnote</c> is a MatNote
-    /// server that keeps the notes of the person as files in their Drive (MatNote docs/DRIVE.md), <c>shred</c> is ThixShred, which puts its certificates of erased disks there.</summary>
-    public static readonly IReadOnlyList<string> Guests = ["write", "calc", "show", "sync", "pdf", "matnote", "shred"];
+    /// server that keeps the notes of the person as files in their Drive (MatNote docs/DRIVE.md), <c>shred</c> is ThixShred, which puts its certificates of erased disks there, <c>data</c> is ThixData with its databases.</summary>
+    public static readonly IReadOnlyList<string> Guests = ["write", "calc", "show", "sync", "pdf", "matnote", "shred", "data"];
 
     /// <summary>The apps whose module keeps something of a person as files in their drive (MatCloud.Modules 1.7), with the name their versions carry: MatNote's notes
     /// (MatNote docs/DRIVE.md step 5). Their devices get nothing by this: those are <see cref="Guests"/>.</summary>

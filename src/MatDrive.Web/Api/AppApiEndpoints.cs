@@ -40,6 +40,8 @@ public static class AppApiEndpoints
             Json(await AppItems.TrashAsync(db, ActorOf(http), offset ?? 0, limit ?? 200, http.RequestAborted)));
         api.MapGet(AppApi.Quota, async (HttpContext http, MatDriveDb db) => Json(await AppItems.QuotaAsync(db, ActorOf(http), http.RequestAborted)));
 
+        api.MapGet(AppApi.Capabilities, async (HttpContext http, MatDriveDb db) => Json(await AppItems.CapabilitiesAsync(db, http.RequestAborted)));
+
         // the feed of changes and the wait for the next one (a desktop client keeps one wait open all the time)
         api.MapGet(AppApi.Changes, async (HttpContext http, MatDriveDb db, DriveOptions options, string? cursor, int? limit) =>
             Json(await AppChanges.ChangesAsync(db, ActorOf(http), cursor, limit ?? AppApi.DefaultChangeLimit, options.ChangeSettle, http.RequestAborted)));

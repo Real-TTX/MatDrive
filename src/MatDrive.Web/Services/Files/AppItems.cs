@@ -155,6 +155,10 @@ public static class AppItems
         return new AppQuota(usage.Used, usage.Quota, trash, older, await MaxFileAsync(db, ct), AppApi.MaxSimpleUploadBytes, AppApi.ChunkBytes);
     }
 
+    /// <summary>What this server can and its limits; the same for everybody (what one person may do with one item is the answer of its route).</summary>
+    public static async Task<AppCapabilities> CapabilitiesAsync(MatDriveDb db, CancellationToken ct = default) =>
+        new("MatDrive", typeof(AppItems).Assembly.GetName().Version?.ToString(3) ?? "", AppCapabilities.All, await MaxFileAsync(db, ct), AppApi.MaxSimpleUploadBytes, AppApi.ChunkBytes);
+
     // ---- changes ------------------------------------------------------------------------------------------------------------------
 
     public static async Task<AppOutcome<AppItem>> CreateFolderAsync(MatDriveDb db, Actor actor, long? parentId, string? name, CancellationToken ct = default)

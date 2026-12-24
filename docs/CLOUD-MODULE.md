@@ -124,6 +124,12 @@ links, activity, versions, editor and search on (they cost nothing); storage loc
   `Last-Modified` = `modifiedAt`. `PasswordService` is now registered by `AddMatDriveWeb` (MatCloud lacked it for the pages of a link).
 - **Later, in the same contract**: shared drives and items shared with the person (a `driveId` on the lists, `GET …/drives`) are additions with a new minor of
   the contract; a client without them sees My Drive as today.
+- **What a server can** (MatDrive.Module 1.11.0), for MatDrive on the phone (MatDriveMobile), in `MapDriveAppApi`, so both hosts serve it:
+  `GET /api/v1/drive/capabilities` → `{"product":"MatDrive","version":"1.11.0","can":["download","upload","createFolder","rename","move","copy","trash","restore",
+  "delete","star","recent","search","sort","quota","versions","changes"],"maxFileBytes","maxSimpleUploadBytes","chunkBytes"}`. The app shows a button only for a word
+  it finds and never asks which product answers, so another server (MatFile) can speak the same API with fewer words. Words are only added; an app skips the ones it
+  does not know. A server without the route can what the contract 1.34.0 has; it answers 401 there even to a signed-in
+  app (the fallback policy of the host), so the app asks `quota` before it takes itself for signed out.
 - **Finding out**: nothing to find out – the routes are the same before and after the switch.
 
 ## 5. Moving the data of today's MatCloud Drive

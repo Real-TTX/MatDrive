@@ -210,6 +210,24 @@ public sealed class AppApiTests(WebDavServer server) : IClassFixture<WebDavServe
         Assert.Equal(1, file.Version);
     }
 
+    /// <summary>MatDrive on the phone hides what is not named here, so every word needs its route.</summary>
+    [DbFact]
+    public async Task The_server_says_what_it_can()
+    {
+        var hanna = await PersonAsync("Hanna");
+        var can = await SendAsync<AppCapabilities>(hanna, HttpMethod.Get, AppApi.Capabilities, null, HttpStatusCode.OK);
+        Assert.Equal("MatDrive", can.Product);
+        Assert.Matches(@"^\d+\.\d+\.\d+$", can.Version);
+        Assert.Equal(AppCapabilities.All, can.Can);
+        Assert.Equal((AppApi.MaxSimpleUploadBytes, AppApi.ChunkBytes), (can.MaxSimpleUploadBytes, can.ChunkBytes));
+        Assert.Equal((await SendAsync<AppQuota>(hanna, HttpMethod.Get, AppApi.Quota, null, HttpStatusCode.OK)).MaxFileBytes, can.MaxFileBytes);
+
+        // only for somebody who is signed in, as every route here
+        using var anonymous = new HttpRequestMessage(HttpMethod.Get, AppApi.Capabilities);
+        using var refused = await server.Client.SendAsync(anonymous);
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+    }
+
     [DbFact]
     public async Task Only_the_person_reaches_their_drive_and_an_app_signs_in()
     {

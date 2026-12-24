@@ -63,7 +63,7 @@ src/MatDrive.Web             THE PRODUCT (Razor class library, namespaces MatDri
                              IFileOpeners (the apps of the host that open a file and make new ones: MatCloud's file handlers; NoOpeners standalone; Pages/Drive/Open =
                              /drive/open/{id}; "New" › "Neues Dokument" = POST /live/drive/opener/new: FileService.CreateEmptyAsync, then the app's address)
   Api/                       the API for apps /api/v1/drive (MatCloud's DriveContract on the wire): AppApiContract (types), AppApiEndpoints (MapDriveAppApi on a
-                             group the host guards; also the feed of changes /changes + /changes/wait, MatCloud contract 1.33.0; MapDriveAppSharing = a group
+                             group the host guards; /capabilities = what the server can, in words (AppCapabilities.All: a new ability gets its word there); also the feed of changes /changes + /changes/wait, MatCloud contract 1.33.0; MapDriveAppSharing = a group
                              of its own for sharing: items/{id}/shares|links|people, contract 1.34.0 – MatCloud maps it for the app drive without its guests;
                              the item answer carries webUrl, a version modifiedAt/origin/createdBy/keepForever; the activity of the API is marked with the device)
   Data/                      Entities.cs (Person, DriveSetting, Drive, DriveMember, Node (+ChangeSeq/ChangeDate: the trigger Node_Change), NodeTombstone, NodeVersion (+Device, App), NodeShare, ShareLink, NodeStar, NodeVisit (+App),

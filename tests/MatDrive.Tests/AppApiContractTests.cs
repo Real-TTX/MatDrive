@@ -15,8 +15,8 @@ public sealed class AppApiContractTests
     {
         Assert.Equal("/api/v1/drive", AppApi.Root);
         Assert.Equal(["/api/v1/drive/items", "/api/v1/drive/files", "/api/v1/drive/folders", "/api/v1/drive/search", "/api/v1/drive/recent", "/api/v1/drive/starred",
-            "/api/v1/drive/trash", "/api/v1/drive/quota", "/api/v1/drive/uploads"],
-            [AppApi.Items, AppApi.Files, AppApi.Folders, AppApi.Search, AppApi.Recent, AppApi.Starred, AppApi.TrashList, AppApi.Quota, AppApi.Uploads]);
+            "/api/v1/drive/trash", "/api/v1/drive/quota", "/api/v1/drive/capabilities", "/api/v1/drive/uploads"],
+            [AppApi.Items, AppApi.Files, AppApi.Folders, AppApi.Search, AppApi.Recent, AppApi.Starred, AppApi.TrashList, AppApi.Quota, AppApi.Capabilities, AppApi.Uploads]);
         Assert.Equal("/api/v1/drive/items/7/content", AppApi.Content(7));
 
         // the feed of changes (MatCloud contract 1.33.0: DriveContract.Changes, ChangesWait)
@@ -46,6 +46,7 @@ public sealed class AppApiContractTests
         Assert.Equal(["itemId", "versions"], Names(new AppVersionList(1, [])));
         Assert.Equal(["usedBytes", "quotaBytes", "trashBytes", "olderVersionsBytes", "maxFileBytes", "maxSimpleUploadBytes", "chunkBytes"],
             Names(new AppQuota(1, 2, 3, 4, 5, 6, 7)));
+        Assert.Equal(["product", "version", "can", "maxFileBytes", "maxSimpleUploadBytes", "chunkBytes"], Names(new AppCapabilities("MatDrive", "1", [], 1, 2, 3)));
         Assert.Equal(["message", "field", "current"], Names(new AppConflict("m", "f", item)));
         Assert.Equal(["size", "parentId", "name", "itemId", "ifMatch", "onConflict"], Names(new AppUploadRequest(1, 2, "n", 3, "i", AppNameConflict.Rename)));
         Assert.Equal("Rename", Element(new AppUploadRequest(1, OnConflict: AppNameConflict.Rename)).GetProperty("onConflict").GetString());

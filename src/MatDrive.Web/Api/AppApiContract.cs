@@ -36,6 +36,9 @@ public static class AppApi
 
     public const string Quota = Root + "/quota";
 
+    /// <summary>What this server can (<see cref="AppCapabilities"/>): an app hides what is not in it. A server without this route is one of before it.</summary>
+    public const string Capabilities = Root + "/capabilities";
+
     public const string Uploads = Root + "/uploads";
 
     /// <summary>
@@ -219,6 +222,17 @@ public sealed record AppVersionList(long ItemId, IReadOnlyList<AppVersion> Versi
 
 /// <summary>The space of the person's drive (every version, the trash included; <see cref="QuotaBytes"/> null = no limit) and the limits of this installation.</summary>
 public sealed record AppQuota(long UsedBytes, long? QuotaBytes, long TrashBytes, long OlderVersionsBytes, long MaxFileBytes, long MaxSimpleUploadBytes, int ChunkBytes);
+
+/// <summary>
+/// What a server of this API can, in words, and its limits. An app shows a button only for a word it finds here (it never asks which product or version answers) and
+/// skips words it does not know; a word is only ever added. The routes a host maps in groups of their own (sharing, <see cref="AppApi.Shares"/>) are not named.
+/// </summary>
+public sealed record AppCapabilities(string Product, string Version, IReadOnlyList<string> Can, long MaxFileBytes, long MaxSimpleUploadBytes, int ChunkBytes)
+{
+    /// <summary>What MatDrive can, for everything in the person's own drive.</summary>
+    public static readonly IReadOnlyList<string> All =
+        ["download", "upload", "createFolder", "rename", "move", "copy", "trash", "restore", "delete", "star", "recent", "search", "sort", "quota", "versions", "changes"];
+}
 
 /// <summary>The body of an error: the message, the field, and with 409 and 412 the item as it is now.</summary>
 public sealed record AppConflict(string Message, string? Field, AppItem? Current);

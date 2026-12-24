@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using MatDrive.Api;
 using MatDrive.Data;
 using MatDrive.Localization;
@@ -155,9 +156,13 @@ public static class AppItems
         return new AppQuota(usage.Used, usage.Quota, trash, older, await MaxFileAsync(db, ct), AppApi.MaxSimpleUploadBytes, AppApi.ChunkBytes);
     }
 
+    /// <summary>The version of this package (MatDriveModuleVersion), the same in every host.</summary>
+    private static readonly string ModuleVersion =
+        (typeof(AppItems).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "").Split('+')[0];
+
     /// <summary>What this server can and its limits; the same for everybody (what one person may do with one item is the answer of its route).</summary>
     public static async Task<AppCapabilities> CapabilitiesAsync(MatDriveDb db, CancellationToken ct = default) =>
-        new("MatDrive", typeof(AppItems).Assembly.GetName().Version?.ToString(3) ?? "", AppCapabilities.All, await MaxFileAsync(db, ct), AppApi.MaxSimpleUploadBytes, AppApi.ChunkBytes);
+        new("MatDrive", ModuleVersion, AppCapabilities.All, await MaxFileAsync(db, ct), AppApi.MaxSimpleUploadBytes, AppApi.ChunkBytes);
 
     // ---- changes ------------------------------------------------------------------------------------------------------------------
 

@@ -217,7 +217,7 @@ public sealed class AppApiTests(WebDavServer server) : IClassFixture<WebDavServe
         var hanna = await PersonAsync("Hanna");
         var can = await SendAsync<AppCapabilities>(hanna, HttpMethod.Get, AppApi.Capabilities, null, HttpStatusCode.OK);
         Assert.Equal("MatDrive", can.Product);
-        Assert.Matches(@"^\d+\.\d+\.\d+$", can.Version);
+        Assert.Matches(@"^[1-9]\d*\.\d+\.\d+$", can.Version); // the package's version, not the 0.1.0 of the assembly
         Assert.Equal(AppCapabilities.All, can.Can);
         Assert.Equal((AppApi.MaxSimpleUploadBytes, AppApi.ChunkBytes), (can.MaxSimpleUploadBytes, can.ChunkBytes));
         Assert.Equal((await SendAsync<AppQuota>(hanna, HttpMethod.Get, AppApi.Quota, null, HttpStatusCode.OK)).MaxFileBytes, can.MaxFileBytes);

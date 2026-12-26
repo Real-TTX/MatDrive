@@ -33,7 +33,7 @@ public sealed class DriveModuleTests
 
         var module = new DriveModule();
         Assert.Equal(("drive", "/Drive", "folder"), (module.AppId, module.Home, module.Icon));
-        Assert.Equal(["write", "calc", "show", "sync", "pdf", "matnote", "shred", "data"], module.GuestApps);
+        Assert.Equal(["write", "calc", "show", "sync", "pdf", "matnote", "shred", "data", "pixel"], module.GuestApps);
         Assert.Empty(((ICloudModule)module).ReadingGuestApps);
         Assert.All(module.Stylesheets, s => Assert.StartsWith("/_content/MatDrive.Web/", s, StringComparison.Ordinal));
     }
@@ -134,7 +134,7 @@ public sealed class DriveModuleTests
             await using var app = await cloud.StartAsync(module);
             using var client = app.GetTestClient();
 
-            foreach (var (app2, expected) in new[] { ("drive", HttpStatusCode.Created), ("pdf", HttpStatusCode.Created), ("matnote", HttpStatusCode.Created), ("shred", HttpStatusCode.Created), ("data", HttpStatusCode.Created), ("clip", HttpStatusCode.Forbidden) })
+            foreach (var (app2, expected) in new[] { ("drive", HttpStatusCode.Created), ("pdf", HttpStatusCode.Created), ("matnote", HttpStatusCode.Created), ("shred", HttpStatusCode.Created), ("data", HttpStatusCode.Created), ("pixel", HttpStatusCode.Created), ("clip", HttpStatusCode.Forbidden) })
             {
                 cloud.Current = new Actor(cleo.Id, false, 60, "CLEO-PC", app2);
                 using var response = await client.PostAsync(AppApi.Files + "?name=" + app2 + ".txt", new ByteArrayContent(Encoding.UTF8.GetBytes("12345")));
@@ -155,8 +155,8 @@ public sealed class DriveModuleTests
 
             using var scope = app.Services.CreateScope();
             var usage = await module.UsageAsync(scope.ServiceProvider, cleo.Id, CancellationToken.None);
-            Assert.Equal((5L, 25L), (usage.Items, usage.Bytes)); // one file of five bytes for each app that may
-            Assert.Equal(5L, (await module.TotalUsageAsync(scope.ServiceProvider, CancellationToken.None)).Items);
+            Assert.Equal((6L, 30L), (usage.Items, usage.Bytes)); // one file of five bytes for each app that may
+            Assert.Equal(6L, (await module.TotalUsageAsync(scope.ServiceProvider, CancellationToken.None)).Items);
 
             await module.DeleteDataAsync(scope.ServiceProvider, cleo.Id, CancellationToken.None);
             var db = scope.ServiceProvider.GetRequiredService<MatDriveDb>();
